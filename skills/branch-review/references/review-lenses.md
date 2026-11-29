@@ -29,6 +29,41 @@ and the evidence step 3 asks for.
 - URL- or route-driven behaviour: compare direct load with client-side navigation; vary path, query, hash, locale and trailing slash **one at a time**; check that dependent state/metadata refreshes on a query-only change.
 - Pagination / cursor that may never terminate or re-reads the same page; an early `return` that skips a required side effect.
 
+**Partial refactor** — the diff applies one change across many similar places (a new parameter, a renamed
+field, a new guard, a changed signature).
+- List every call site / sibling handler (the `blast-radius.sh` caller list when step 1 produced one) and check
+  each got the same change. 8 of 9 updated is a finding on the 9th, with its `file:line`.
+- A default value added so untouched callers still compile hides the miss — check those callers too.
+
+**External contract** — a field, unit, status or id format that is sent to or parsed from a third party
+(payment provider, partner API, webhook producer) changed (`id` ↔ `uuid`, major ↔ minor units, a renamed or
+newly required field). The counterparty's side is outside the diff, so reading can't prove or refute it:
+list it under `Unverified hypotheses` with `missing: provider docs or a recorded request/response showing the
+new format` — never as clean, and never scored away for being unverifiable from the code.
+
+## By domain (only when the diff touches it)
+
+Code-side lenses; the matching runtime checks are the test-iteration domain packs of the same name
+(`data-migrations`, `payments`, `background-jobs`).
+
+- **Migrations** — review the generated SQL, not only the model diff. Two heads / a `down_revision` (or
+  dependency) pointing at a revision the base branch doesn't have, so `upgrade head` fails after merge;
+  an edited or deleted migration that may already be applied somewhere; a NOT NULL column added to a populated
+  table without a server-side default (an ORM-level `default=` isn't in the DDL); a column dropped or renamed
+  while the previous release still reads it (rolling deploy — needs expand/contract); `downgrade` missing or
+  not the inverse of `upgrade`.
+- **Money** — `float` / `double` / JS `number` arithmetic on amounts instead of decimal or integer minor
+  units; a hard-coded `× 100` / `÷ 100` (zero-decimal currencies such as JPY/KRW, three-decimal such as KWD);
+  rounding with no stated mode or at the wrong step (round once, at the boundary); a balance read-modify-write
+  with no row lock, optimistic version or atomic `UPDATE … SET balance = balance - x`; crediting the requested
+  amount where the provider reports the amount actually paid.
+- **Queues / async jobs** — a consumer whose side effect repeats on redelivery (at-least-once is the default
+  for Kafka/RabbitMQ/SQS): no dedup key, or the key recorded outside the transaction that applies the effect;
+  a poison message retried forever with no attempt cap / dead-letter path; ack before the work is committed;
+  a fire-and-forget task (`asyncio.create_task` with no kept reference, a promise not awaited) whose
+  exception is never observed; `gather` without `return_exceptions`/TaskGroup where one failure should not
+  hide the others; a blocking call inside async code.
+
 ## By stack (only for the stacks in the diff)
 
 - **TypeScript** — `as T` / `!` are compile-time only: untrusted query/body/header cast to a closed union or enum with no runtime validator on that route is a contract bypass. Narrowing of `null`/`undefined` and discriminated unions; exhaustive `switch`; async rejection and cancellation propagate.
