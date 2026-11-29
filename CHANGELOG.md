@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.56.0] - 2026-11-29
+
+### Added (branch-review: domain lenses; payments pack: provider bug classes)
+- **`review-lenses.md` → Always:** *Partial refactor* — every sibling call site of a repeated change gets the
+  same change (checked against the `blast-radius.sh` caller list); *External contract* — a changed field / unit /
+  id format sent to or parsed from a third party goes to `Unverified hypotheses` with what's missing, never clean.
+- **`review-lenses.md` → By domain:** code-side *Migrations* (multiple heads / `down_revision` not on base,
+  edited applied migration, NOT NULL without server default, drop/rename still read by the previous release,
+  downgrade), *Money* (float amounts, hard-coded ×100 vs currency exponent, rounding step, balance update
+  without lock, requested vs paid amount) and *Queues / async* (non-idempotent consumer, no dead-letter path,
+  ack before commit, unobserved fire-and-forget task, `gather` without `return_exceptions`, blocking call in
+  async). Branch-review step 2 now passes domain lenses, not only stack lenses.
+- **`domain-packs/payments.md`:** documented non-200 success codes read as failure (double payout), ambiguous
+  outcome = pending + same idempotency key, signature parity outgoing vs incoming, unmapped provider status,
+  rejected webhook judged by state not log, unknown operation id → 4xx not 500, payout finalized without
+  debit, major↔minor units per currency exponent, credited = actually paid amount, withdrawal debit point.
+
+### Notes
+- Ideas from `hereisnick7/mr-review-backend` (checklist) and `hereisnick7/qa-payment` (bug catalogue),
+  cross-checked against Alembic, Python asyncio and Azure Idempotent Consumer docs and provider docs.
 ## [2.55.0] - 2026-11-01
 
 ### Added (test-smell signal in branch-review)
