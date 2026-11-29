@@ -193,6 +193,13 @@ Verdict selection rules:
 ## Recommendation
 <What to finish before merge, what to split into a separate ticket, what is OK.>
 
+## Run cost
+> One line per subagent spawn (Subagent economy in test-iteration): phase · model · tool calls (of budget) · tokens. A spawn that hit its budget says what it left undone.
+
+| Phase | Model | Tool calls / budget | Tokens | Note |
+|-------|-------|---------------------|--------|------|
+| 4.5 adversarial | <model> | <n> / 40 | <tokens> | <— or "budget exhausted: …"> |
+
 ## Sign-off
 | Role | Name | Verdict confirmed | Date |
 |------|------|-------------------|------|
