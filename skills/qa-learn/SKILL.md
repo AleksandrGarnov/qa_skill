@@ -37,10 +37,12 @@ Phrase each as *what to verify next time* (not the bug text) + the component + t
 
 **→ qa-knowledge (failure-mode profiles):** for each component whose harvest shows a **recurring risk category** (e.g. `concurrency / in-the-window` seen on ≥2 escapes, or repeated null-render bugs), write one row: the **recurring risk**, and the **technique/check a future run must apply** to it (start the "required" with a technique family — `state-transition` / `boundary` / `decision-table` / `pairwise` — so step 5 and the gate can key on it). This is what makes future testing deeper on exactly the spots that burned before.
 
+**→ qa-settled (answers that outlive one task):** from the manifests' `### Clarifications`, keep the answers a PO/dev gave that are **rules of the product, not of this ticket** (an oracle — "refund cap is per order, not per user"; a boundary — "0 is a valid amount, null is not"; an out-of-scope — "partial refunds are never automated"). One row each, with who said it, when, and the source run. Ticket-specific answers stay in their manifest.
+
 **Done when:** a short curated list for each store (high-signal only — fewer is better), each row traceable to the report/escape that taught it.
 
 ## 4. Approve — PAUSE (user required)
-Show the proposed `learned-checks` rows and `qa-knowledge` rows (and, in one line, what you dropped). These stores **steer and gate** future runs — **wait for "ok" or edits before writing.** Don't append on your own.
+Show the proposed `learned-checks`, `qa-knowledge` and `qa-settled` rows (and, in one line, what you dropped). These stores **steer and gate** future runs — **wait for "ok" or edits before writing.** Don't append on your own.
 **Done when:** the user approved (or trimmed) both lists.
 
 ## 5. Write
@@ -48,7 +50,7 @@ Show the proposed `learned-checks` rows and `qa-knowledge` rows (and, in one lin
 "${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" add <test-docs-path>/learned-checks.md "<component>" "<check>" "<why>"
 "${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh"   add <test-docs-path>/qa-knowledge.md   "<component>" "<recurring-risk>" "<required technique/check>" "<freq>" "<learned-from>"
 ```
-Optionally seed the confidence ledger from the verdict history (`confidence.sh record … go|escape`). Then show both stores (`list`) and the counts added.
+Append approved `qa-settled` rows to `<test-docs-path>/qa-settled.md` in the table format of test-iteration's `references/settled-answers.md` (create the file with its header if absent). Optionally seed the confidence ledger from the verdict history (`confidence.sh record … go|escape`). Then show both stores (`list`) and the counts added.
 **Done when:** `learned-checks.md` + `qa-knowledge.md` hold the approved rows; report `added N checks + M risk-profiles from K documents`.
 
 ## How it feeds runs (no further action — it's automatic from here)

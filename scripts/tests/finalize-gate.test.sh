@@ -250,6 +250,14 @@ assert_eq "git merge, surfaces frozen but no coverage section -> BLOCK (2)" "2" 
 # a run-state with a surfaces path that doesn't exist on disk -> GAP skipped (backward-compatible) -> allow (0)
 assert_eq "git merge, surfaces path missing -> GAP skipped, allow (0)" "0" "$(rc "git merge feature/x" "$(printf '{"manifest":"%s","report":"%s","surfaces":"%s","branch":"feature/x"}' "$tmp/manifest_gap.md" "$tmp/report_green.md" "$tmp/nope_surfaces.txt" > "$tmp/state_nosurf.json"; echo "$tmp/state_nosurf.json")")"
 
+# --- Run-journal (JOURNAL) gate: engages only when run-state declares a journal ---
+state_jr() { printf '{"manifest":"%s","report":"%s","journal":"%s","branch":"feature/x"}' "$tmp/manifest.md" "$tmp/report_green.md" "$1" > "$tmp/state_jr.json"; echo "$tmp/state_jr.json"; }
+printf '# Run journal\n## Resume here\ndone — verdict GO\n## Left on stand\n| What | Where | Created | Status |\n|---|---|---|---|\n| user | uid 1 | 8 / #1 | reverted |\n' > "$tmp/journal_ok.md"
+printf '# Run journal\n## Resume here\nnext: item 2\n## Left on stand\n| What | Where | Created | Status |\n|---|---|---|---|\n| flag on | admin | 8 / #2 | open |\n' > "$tmp/journal_open.md"
+assert_eq "journal declared + clean -> allow (0)" "0" "$(rc "git merge feature/x" "$(state_jr "$tmp/journal_ok.md")")"
+assert_eq "journal declared + stand row open -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_jr "$tmp/journal_open.md")")"
+assert_eq "journal declared but file missing -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_jr "$tmp/nope_journal.md")")"
+
 # --- Learned-risk (LEARNED) gate: engages only when run-state has knowledge + surfaces ---
 cat > "$tmp/kb.md" <<'MD'
 # QA knowledge base
