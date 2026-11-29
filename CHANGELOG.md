@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.60.0] - 2026-11-29
+
+### Added (subagent economy)
+- **test-iteration → "Subagent economy"** — every spawned subagent gets a tool-call budget (defaults:
+  adversarial 4.5 = 40, completeness 6.5 = 25, re-execution 8.5 = 25 per batch; a project's CLAUDE.md may
+  override), a stop-on-first-unambiguous-answer rule, a reply contract (structured, ≤ ~4 KB, raw outputs as
+  bundle artifacts by id) and a model-by-kind-of-work rule (judgment on the main model; mechanical replay and
+  the scorer may use a cheaper one). An exhausted budget returns `budget exhausted: <what's left>` — the
+  leftover becomes a GAP / `blocked (not-run)`, never a silent partial.
+- **Report `## Run cost`** — one line per spawn: phase · model · tool calls / budget · tokens.
+- **branch-review** reviewer prompt: ≤ 30 tool calls, reply ≤ ~4 KB; unread files on budget exhaustion are
+  reported as `uninspected:`.
+
+### Notes
+- Idea from `hereisnick7/qa-main` (phase budgets, model per phase, ≤ 4 KB replies, `cost.txt`).
+
 ## [2.59.0] - 2026-11-29
 
 ### Added (memory across sessions: run journal + settled answers)
