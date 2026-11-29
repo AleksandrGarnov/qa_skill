@@ -18,6 +18,15 @@ Pull when the change touches charge/capture/refund/payout, the transaction state
 - [ ] Refund webhook arrives **before** its payment webhook → queued/handled gracefully, not crashed
 - [ ] Invalid webhook signature → rejected
 - [ ] Webhook delivery within SLA after a state change (observe latency)
+- [ ] Every status the provider documents (incl. intermediate/unknown ones) maps to a handled state → an unmapped status isn't rejected with 4xx (the provider keeps retrying, the payment hangs) and isn't coerced to success; it lands in a defined pending/review state
+- [ ] Rejected webhook (bad signature, unknown status) → judge it by the payment's state and balance afterwards, not by a log line — a rejection may leave no trace in the logs
+- [ ] Invalid / unknown operation id in a webhook or status request → a 4xx with a clear error, not a 500
+- [ ] A webhook that finalizes a payout (e.g. `PENDING → PAID`) when the funds were never debited, or a failure webhook that returns funds that were never taken → balance stays correct (no money from nothing)
+
+## Provider response handling
+- [ ] Every success code the provider documents (e.g. `201 Created`, `202 Accepted`, not only `200`) is treated as success → a documented success read as a failure triggers a refund/retry and **pays twice**
+- [ ] Ambiguous outcome (timeout, unknown/pending code) → treated as pending and re-queried with the same idempotency key, never shown as a failure or re-sent as a new payment
+- [ ] Signature computed the same way on the outgoing and incoming paths (same field order, encoding, number formatting) → a real provider request verifies, not only your own synthetic one
 
 ## Refunds
 - [ ] Multiple partial refunds against one transaction → cumulative amount tracked, can't exceed the original
@@ -26,8 +35,11 @@ Pull when the change touches charge/capture/refund/payout, the transaction state
 
 ## Money & auth
 - [ ] Currency-conversion rounding: fractional cents/paise accumulate correctly across transactions
+- [ ] Major ↔ minor units per currency exponent (ISO 4217 plus the provider's exceptions): a zero-decimal currency (JPY, KRW) isn't sent ×100, a three-decimal one (KWD) isn't truncated, a fractional amount in a whole-unit currency is rejected → observe the amount in the provider request and in the ledger, not only the UI
+- [ ] Under/over-payment: the credited amount is the amount the provider reports as **actually paid**, not the amount requested → pay a different amount where the method allows it and compare the ledger line
+- [ ] Withdrawal: the moment funds are debited (at request vs. at approval) is known and the balance at each step matches it; a rejected/cancelled withdrawal returns exactly what was debited, once
 - [ ] 3DS2 / SCA: both frictionless and challenge flows complete; declined challenge → no charge
 - [ ] Declines covered: insufficient funds, expired card, AVS mismatch, CVV mismatch → correct state + message
 - [ ] Reconciliation: gateway ledger == your internal ledger (0 discrepancy)
 
-> Sources: DeviQA payment-gateway/transaction-accuracy testing; Vellix fintech payment edge cases; OlloPay integration checklist.
+> Sources: DeviQA payment-gateway/transaction-accuracy testing; Vellix fintech payment edge cases; OlloPay integration checklist; provider docs on minor units and under/over-payment (Finscale, monogatepay) and on unknown-status handling (Waffo); zero-decimal ×100 incidents (hibug.me, terminalstate.dev upstream fixes); bug classes observed in a live provider-integration QA run (`hereisnick7/qa-payment`).
