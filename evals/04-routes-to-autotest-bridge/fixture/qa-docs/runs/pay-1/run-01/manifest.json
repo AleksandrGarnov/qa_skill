@@ -1,0 +1,6 @@
+{"schemaVersion": 1, "items": [
+  {"id": "1", "journeyRef": "J1", "acRefs": ["AC1"], "criticalPath": true},
+  {"id": "2", "journeyRef": "J1", "acRefs": ["AC2"], "criticalPath": false},
+  {"id": "3", "journeyRef": "J2", "acRefs": ["AC3"], "criticalPath": false}
+],
+"acceptanceCriteria": [{"id": "AC1", "kind": "runtime"}, {"id": "AC2", "kind": "runtime"}, {"id": "AC3", "kind": "runtime"}]}

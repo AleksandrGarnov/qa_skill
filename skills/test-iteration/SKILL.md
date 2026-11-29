@@ -235,6 +235,8 @@ Record GO **only** for a clean GO — never for `GO with deferrals`, `explorator
 ### 10. Re-test loop (if not GO)
 On new fixes, don't restart — start from the journal (resume point, what's still on the stand, the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
 
+**Offer automation after a verdict.** Once the run has passing items (GO, or the passing part of a NO-GO), offer the **`autotest-bridge`** skill in one line — it turns this bundle's stable checks into acceptance tests in a separate repo, each proven green and red on staging. Offer only; never start it on your own.
+
 ### 11. Close the loop to Jira (optional — explicit confirmation)
 Offer to post a concise QA summary as a ticket comment (verdict, executed/pass/fail counts, open blockers, report link). It's an **outward-facing write**: show the exact text, post only on explicit "yes", via the Atlassian MCP to the `jira-context` key. Skip silently if declined or the MCP is unavailable.
 
