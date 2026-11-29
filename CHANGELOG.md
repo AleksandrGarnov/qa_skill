@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.59.0] - 2026-11-29
+
+### Added (memory across sessions: run journal + settled answers)
+- **Run journal** — `qa-bundle.sh init` seeds `journal.md` in the bundle (`JOURNAL-MD:`; never overwritten).
+  Sections: `## Resume here` (round · last item · next step · what it waits on), `## Left on stand` (data/flags
+  created on staging, with status), append-only UTC log (dev/PO answers near-verbatim, hypotheses → outcome).
+- **`scripts/verify-journal.sh`** — fails while the resume point is empty or any stand row isn't `reverted` /
+  `removed` / `kept: <reason>`. `finalize-gate.sh` runs it when the run-state declares `journal`; a declared
+  but missing journal blocks the merge. Self-test `verify-journal.test.sh` (11 cases) + 3 hook cases + 2 bundle cases.
+- **test-iteration:** step 1 resumes a continuing run from the journal instead of restarting; step 7 writes
+  `journal` into the run-state; step 8 keeps the journal as it goes; step 10 re-tests from it.
+- **Settled answers** — `<test-docs-path>/qa-settled.md` (format: `references/settled-answers.md`): product
+  rules a PO/dev confirmed once (oracle, boundary, out-of-scope, environment fact), with who and when.
+  `qa-interview` recon treats matching rows as Settled (asks only on a contradiction, quoting both);
+  `qa-learn` proposes rows from manifests' `### Clarifications` after approval.
+
+### Fixed
+- test-iteration step 6 prose now lists the `Scope & impact` block among the `verify-context.sh` blocks (2.58.0 follow-up).
+
+### Notes
+- Ideas from `hereisnick7/qa-payment` (live-run tracker, "don't re-ask" standards) and `hereisnick7/qa-main`
+  (session state, data left on the stand until the re-test closes).
+
 ## [2.58.0] - 2026-11-29
 
 ### Added (scope & impact: typed Jira↔diff comparison, labelled dependents)
