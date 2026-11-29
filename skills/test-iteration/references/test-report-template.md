@@ -55,9 +55,9 @@ Verdict selection rules:
 
 | # | Item | How run (verbatim command / UI steps / API call) | Result | Evidence | Round | Actual (raw output observed — quote, don't paraphrase) |
 |---|------|---------------------------------------------------|--------|----------|-------|-------------------------------------------------------|
-| 1 | <item> | <the exact command / UI steps / API call you ran, verbatim> | pass / fail / blocked / flaky / N/A (reason) / not executed | observed-data / api-response / log / code-read / unit:mocked / unit:integration | R1 | <actual request/response/log/observed value> |
+| 1 | <item> | <the exact command / UI steps / API call you ran, verbatim> | pass / fail / blocked (unreachable / spec-question / not-run) / flaky / N/A (reason) / not executed | observed-data / api-response / log / code-read / unit:mocked / unit:integration / mock-ui | R1 | <actual request/response/log/observed value> |
 
-> `report.json` mirrors every row above as structured data keyed by the same item ID: `itemId`, `result`, `evidenceType`, `round`, and either `rawQuote` or `artifactRefs[]`. Runtime AC and critical-path corroboration are checked against that sidecar by `verify-evidence.sh`.
+> `report.json` mirrors every row above as structured data keyed by the same item ID: `itemId`, `result`, `evidenceType`, `round`, and either `rawQuote` or `artifactRefs[]` — plus `blockedReason` on a `blocked` row and `controlQuote` / `controlArtifactRef` on a passing `absence` item. Runtime AC and critical-path corroboration are checked against that sidecar by `verify-evidence.sh`.
 
 > `N/A` = genuinely doesn't apply (reason recorded at checklist time). An applicable check you couldn't run is **`blocked`** (a coverage gap), never `not executed`. `How run` must be the *actual* method you used — empty = the item wasn't done; a method that doesn't match the item = a proxy (not covered).
 > **Evidence** = how you know. A `pass` on `code-read` or `unit:mocked` alone, for a runtime-behaviour item, is not a pass — it's a gap. "Can't write" ≠ "can't read": cite a constraint only after a read-only attempt.
@@ -76,7 +76,7 @@ Verdict selection rules:
 
 > In `report.json`, persist this matrix as structured rows keyed by the same AC ids and checklist item IDs used here.
 
-> **Evidence-gate:** a runtime-behaviour AC needs ≥1 `observed-data`/`api-response`/`log`. On `code-read` or `unit:mocked` alone → status **GAP**, not pass. An AC covered only by mocked tests needs ≥1 real-data observation of the *same* behaviour (mock↔reality verified at least once).
+> **Evidence-gate:** a runtime-behaviour AC needs ≥1 `observed-data`/`api-response`/`log`. On `code-read`, `unit:mocked` or `mock-ui` alone → status **GAP**, not pass. An AC covered only by mocked tests needs ≥1 real-data observation of the *same* behaviour (mock↔reality verified at least once).
 
 > **Changed-code ↔ tests coverage is NOT re-tabulated here** — it's the manifest's gated `## Changed-surface coverage` map (every changed surface → ≥1 item or a reasoned N/A, enforced by `verify-gap.sh`). This report only records the *result* side below (the orphan check) and the flow-execution proof; don't maintain a second symbol→item table that drifts from the manifest.
 
