@@ -73,6 +73,15 @@ for item_id, rows in results_by_item.items():
                 fail(f"item {item_id} control probe references missing artifact '{ctl_ref}'")
             elif not (str(row.get('controlQuote', '')).strip() or ctl_ref):
                 fail(f"item {item_id} passes an absence claim without a control probe (controlQuote / controlArtifactRef where X does occur)")
+        # A precondition built by the run (a bonus, a user, a flag) is only "ready" once it was re-read
+        # and matched what was sent — servers silently clamp, default or drop fields. A pass resting on
+        # an unverified setup is a pass on an assumed state.
+        if is_pass(row.get('result')) and items.get(item_id, {}).get('setup'):
+            rb_ref = str(row.get('setupReadBackRef', '')).strip()
+            if rb_ref and rb_ref not in artifact_ids:
+                fail(f"item {item_id} setup read-back references missing artifact '{rb_ref}'")
+            elif not (str(row.get('setupReadBack', '')).strip() or rb_ref):
+                fail(f"item {item_id} passes on a created precondition that was never read back (setupReadBack / setupReadBackRef)")
         # 'blocked' hides three different gaps with three different owners; the type must be named.
         if is_blocked(row.get('result')):
             reason = str(row.get('blockedReason', '')).strip().lower()
@@ -148,5 +157,5 @@ if violations:
     print(f"{len(violations)} evidence violation(s) — structured evidence gate is red")
     raise SystemExit(1)
 
-print('EVIDENCE-OK: runtime ACs have real evidence, critical path corroborated, absence claims control-probed, blocked items typed, artifact refs valid')
+print('EVIDENCE-OK: runtime ACs have real evidence, critical path corroborated, absence claims control-probed, setups read back, blocked items typed, artifact refs valid')
 PY
