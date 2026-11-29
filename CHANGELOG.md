@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.0] - 2026-11-29
+
+### Added (setup read-back)
+- **Created preconditions are read back.** A manifest item marked `"setup": true` (its precondition is data
+  the run creates — a user, a bonus, a flag, an order) passes only with `setupReadBack` (raw quote of the
+  re-read object) or `setupReadBackRef` (artifact) in `report.json`. `verify-evidence.sh` fails it otherwise,
+  or when the ref isn't in the bundle. 5 new cases (29 total).
+- Manifest preconditions table gains a **Read back by** column; step 8 and `test-data-management.md` §4:
+  re-read through the real interface and compare with what was sent; a mismatch is a finding (missing
+  server validation), and an ambiguous write is read before it's retried.
+
+### Notes
+- Idea from `hereisnick7/bonusmaker` / `wagermaker` (verify every write; "written, read-back differs").
+
 ## [2.60.0] - 2026-11-29
 
 ### Added (subagent economy)

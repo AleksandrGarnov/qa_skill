@@ -222,6 +222,30 @@ assert_eq "blocked with unknown reason -> exit 1" "1" "$(rc "$tmp/manifest_good.
 mk_blocked "$tmp/r_blk_case.json" "BLOCKED" ', "blockedReason": " Spec-Question "'
 assert_eq "blocked reason is case/space-insensitive -> exit 0" "0" "$(rc "$tmp/manifest_good.json" "$tmp/r_blk_case.json" "$tmp/artifacts.json")"
 
+# --- setup read-back: an item whose precondition is created data passes only with the re-read object ---
+cat > "$tmp/manifest_setup.json" <<JSON
+{
+  "schemaVersion": 1,
+  "items": [{"id": "4", "journeyRef": "J1", "acRefs": [], "criticalPath": false, "setup": true}],
+  "acceptanceCriteria": []
+}
+JSON
+mk_setup() {  # $1 = file, $2 = result, $3 = extra JSON fields
+  cat > "$1" <<JSON
+{"schemaVersion": 1, "results": [{"itemId": "4", "result": "$2", "evidenceType": "api-response", "round": "R1", "rawQuote": "HTTP 200 wager applied 30x"$3}], "acMatrix": [], "independentReexecution": []}
+JSON
+}
+mk_setup "$tmp/r_set_ok.json" "pass" ', "setupReadBack": "GET /bonus/77 -> {wager: 30, currency: EUR}"'
+assert_eq "setup item with read-back -> exit 0" "0" "$(rc "$tmp/manifest_setup.json" "$tmp/r_set_ok.json" "$tmp/artifacts.json")"
+mk_setup "$tmp/r_set_none.json" "pass" ''
+assert_eq "setup item passes without read-back -> exit 1" "1" "$(rc "$tmp/manifest_setup.json" "$tmp/r_set_none.json" "$tmp/artifacts.json")"
+mk_setup "$tmp/r_set_ref.json" "pass" ', "setupReadBackRef": "api-R1-1"'
+assert_eq "setup read-back as artifact ref -> exit 0" "0" "$(rc "$tmp/manifest_setup.json" "$tmp/r_set_ref.json" "$tmp/artifacts.json")"
+mk_setup "$tmp/r_set_badref.json" "pass" ', "setupReadBackRef": "nope"'
+assert_eq "setup read-back ref missing from bundle -> exit 1" "1" "$(rc "$tmp/manifest_setup.json" "$tmp/r_set_badref.json" "$tmp/artifacts.json")"
+mk_setup "$tmp/r_set_fail.json" "fail" ''
+assert_eq "setup item that fails needs no read-back -> exit 0" "0" "$(rc "$tmp/manifest_setup.json" "$tmp/r_set_fail.json" "$tmp/artifacts.json")"
+
 assert_eq "missing manifest json -> exit 1" "1" "$(rc "$tmp/nope_manifest.json" "$tmp/report_good.json" "$tmp/artifacts.json")"
 assert_eq "missing report json -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/nope_report.json" "$tmp/artifacts.json")"
 assert_eq "missing artifacts index -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/report_good.json" "$tmp/nope_artifacts.json")"
