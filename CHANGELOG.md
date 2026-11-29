@@ -4,6 +4,40 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.62.0] - 2026-11-29
+
+### Added (autotest-bridge — proven manual checks become proven automated tests)
+- **New skill `autotest-bridge`.** It reads a finished test-iteration bundle and writes black-box acceptance
+  tests (API / browser against staging) in a **separate acceptance repo**, in that repo's style. It never
+  edits the app repo. Commit happens only on an explicit yes; push/PR needs a second yes. Flow:
+  1. **Locate** the bundle, the acceptance repo (`acceptance-repo:` in CLAUDE.md, or a proposed layout) and
+     the tested build (`verify-deploy.sh`).
+  2. **Candidates** come from `autotest-candidates.sh`, not from judgment. An item qualifies when its latest
+     round passed on a runtime observation and it was never flaky; fail-then-pass is a regression test.
+     Excluded items are listed with the reason.
+  3. **Classify** each candidate `yes` / `partial` / `no`. A `no` takes a reason from the closed set
+     (`external-sandbox`, `real-money`, `sms-otp`, `third-party-auth`, `visual-only`,
+     `manual-only-action`, `timing-nondeterministic`, `no-stable-oracle`) and a manual check.
+  4. **Existing suite:** follow its conventions; record each touched test as `will-break` (with its fix) /
+     `may-break` / `safe`.
+  5. **Write** from the run's facts only: the action is the item's `How run`, the expected is the
+     manifest's independent `Expected`, and every assertion carries a message. Setup creates fresh data,
+     reads it back and tears it down.
+  6. **Prove** each test: green on staging, then red. Red kinds, strongest first: `sabotaged-response` /
+     `rejected-input` / `broken-expectation`.
+  7. **Gate:** `verify-autotests.sh` → `AUTOTEST-OK`.
+- New scripts `autotest-candidates.sh` (12 tests) and `verify-autotests.sh` (22 tests).
+- References: `automatability.md` (labels, closed reasons, priorities, what a test must not do) and
+  `acceptance-repo.md` (layout, data isolation, secrets, running after deploy).
+- test-iteration offers the bridge after a verdict (offer only).
+- Eval `04-routes-to-autotest-bridge`. `evals/lib.sh` counts the new skill as a qa-skill skill, so
+  scenario 03 also stays inert on it.
+
+### Notes
+- Design from the parked "automation bridge" idea (separate black-box repo) plus `hereisnick7/qa-autotest`
+  (automatability taxonomy, WILL/MAY BREAK suite impact, assertion messages). Unlike that agent, a test is
+  kept only after it ran green and red on staging.
+
 ## [2.61.0] - 2026-11-29
 
 ### Added (setup read-back)

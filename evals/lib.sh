@@ -56,7 +56,7 @@ assert_file_changed() {
 
 # Skill names invoked in the run (one per line), filtered by an optional Python regex.
 # Plugin skills may appear namespaced ("qa-skill:test-iteration") or bare ("test-iteration").
-QA_SKILLS_RE='(^|:)(test-iteration|branch-review|qa-research|jira-context|qa-interview|qa-learn)$'
+QA_SKILLS_RE='(^|:)(test-iteration|branch-review|qa-research|jira-context|qa-interview|qa-learn|autotest-bridge)$'
 skill_invocations() {
   local events="$WORKDIR/.eval-events.jsonl" pattern="${1:-}"
   [ -f "$events" ] || return 0
