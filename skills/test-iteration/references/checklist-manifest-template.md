@@ -21,6 +21,18 @@
 ### Adversarial (break-it pass — step 4.5)
 <the adversarial subagent's landed + not-landed attacks, each dispositioned into an item below: a landed break → a FAIL-candidate item with its reproducing test; a not-landed attack → a hardening/regression check. State `no attacks landed` only after a real pass ran — never leave this empty to skip the pass.>
 
+### Scope & impact (Jira ↔ diff — step 5.8)
+<one `scope:` line per difference between what the ticket says and what the diff does, typed — and one `impact:` line per dependent outside the diff (from `blast-radius.sh`), labelled:>
+<scope: match | AC1 charge debits once>
+<scope: scope-reduction | AC3 refund cap not in the diff -> item 4>  (AC not implemented)
+<scope: scope-expansion | diff also changes the payout fee -> item 9>  (more than the ticket asked)
+<scope: interpretation-gap | "instant" built as <5 s, AC implies <1 s -> PO question>
+<scope: undocumented | diff changes rounding the ticket never mentions -> item 10 + PO question>
+<impact: [FACT] /history reads wallet.balance | evidence: app/history.py:40 -> item 6>
+<impact: [HYPOTHESIS] payout job may read the new column | evidence: jobs/payout.py:12 (same model) -> item 7>
+<impact: [UNKNOWN] partner export may parse amount — no code link found -> PO question>
+<No ticket → `no ticket`; nothing outside the diff depends on it → `impact: no dependents (<how you checked>)`. A non-`match` scope line and every impact line end with `->` an item ID or a PO question; FACT/HYPOTHESIS name their `evidence:` (file:line). `verify-context.sh` checks the types, labels and dispositions; whether a label is right is the 6.5 reviewer's call.>
+
 ### Clarifications (pre-test interview — step 4.7, `qa-interview`)
 <the Q→A from the interview that shaped the checklist: the oracle each computed/money/state item was checked against, the business rules behind each decision-table, valid/forbidden transitions, real boundaries (null vs 0), out-of-scope, and the "done" bar. Each answer should trace to an item/Expected source/exit-criterion below. An unresolved CRITICAL question goes to the report's "Open questions for PO" block AND a `blocked` critical item — never guessed. Omit this block only for a trivial change with no intent to clarify.>
 

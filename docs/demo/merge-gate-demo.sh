@@ -34,6 +34,9 @@ FRESH — no earlier QA run for this branch.
 ### Adversarial (break-it pass — step 4.5)
 - Brute-force + session-fixation attempted; no attacks landed (rate-limit + cookie rotation hold).
 
+### Scope & impact (Jira ↔ diff)
+scope: match | AC1 charge debits once -> item 1
+impact: [FACT] balance read by /history | evidence: app/history.py:40 -> item 1
 ## Journeys
 
 | J  | Journey        |

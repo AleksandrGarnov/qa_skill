@@ -35,6 +35,9 @@ FRESH — first test (prior-tests.sh = NONE)
 Octane RollbackOpenTransactions leaks tx across requests -> item 1.
 ### Adversarial
 Landed: double-spend via concurrent /charge -> item 1 (repro test attached). Not landed: negative amount rejected.
+### Scope & impact (Jira ↔ diff)
+scope: match | AC1 charge debits once -> item 1
+impact: [FACT] balance read by /history | evidence: app/history.py:40 -> item 1
 ## Journeys
 | J | Actor | Action | Outcome |
 |---|-------|--------|---------|
@@ -216,6 +219,9 @@ FRESH — first test (prior-tests.sh = NONE)
 Octane leaks tx across requests -> item 1.
 ### Adversarial
 Landed: double-spend via concurrent /charge -> item 1. Not landed: negative amount rejected.
+### Scope & impact (Jira ↔ diff)
+scope: match | AC1 charge debits once -> item 1
+impact: [FACT] balance read by /history | evidence: app/history.py:40 -> item 1
 ## Journeys
 | J | Actor | Action | Outcome |
 |---|-------|--------|---------|
