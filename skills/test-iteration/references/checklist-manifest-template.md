@@ -4,7 +4,7 @@
 **Branch:** <branch>   **Base:** <base-branch>   **Build / commit:** <commit>   **Environment:** <stage-url>   **Approved:** <date>
 **What changed (1–2 lines):** <summary>
 **Acceptance criteria (from jira-context):** <AC1, AC2, … one line each — or "AC missing/inferred — flagged">
-**Sidecars:** `manifest.json` mirrors this file for automation; keep the same journey IDs (`J#`) and item IDs here and there, and mirror each item's `technique` field alongside its `acRefs`. An item whose expected is an **absence** ("X no longer happens", "no second charge", "no error") carries `"absence": true` — its pass then needs a control probe (see test-iteration step 8).
+**Sidecars:** `manifest.json` mirrors this file for automation; keep the same journey IDs (`J#`) and item IDs here and there, and mirror each item's `technique` field alongside its `acRefs`. An item whose expected is an **absence** ("X no longer happens", "no second charge", "no error") carries `"absence": true` — its pass then needs a control probe (see test-iteration step 8). An item whose precondition the run **creates** (a user, a bonus, a flag, an order) carries `"setup": true` — its pass then needs the created object read back.
 
 ## Context (system guidelines — gathered BEFORE approval; gate: `verify-context.sh`)
 > Fill each block by running the **tool**, not from memory — the gate fails closed on an empty/placeholder block, and so does the merge-gate hook. This makes the front-loaded steps non-skippable.
@@ -95,9 +95,9 @@
 ## Test-data preconditions & teardown (per item — plan BEFORE the run) — [test-data-management.md](test-data-management.md)
 > Most `blocked` results are really "the data wasn't ready". List what each non-trivial check needs so it's set up in advance, not discovered mid-run. **Provision a fresh, isolated subject per scenario** (synthetic / newly-created — never a raw production copy; a masked non-prod subset only if production-shape is required) and **plan its teardown in the same row** — creation and cleanup are one decision.
 
-| For item(s) | Account / role | Feature flag | Seed data / fixture (fresh & isolated) | Env | Teardown (how created data is removed, or why safe to leave) |
-|-------------|----------------|--------------|----------------------------------------|-----|-------------------------------------------------------------|
-| <#…> | <new user/role> | <flag=state> | <created via real entry point> | <…> | <API delete / rollback / snapshot reset / retire> |
+| For item(s) | Account / role | Feature flag | Seed data / fixture (fresh & isolated) | Env | Read back by (how the created state is re-read before the check) | Teardown (how created data is removed, or why safe to leave) |
+|-------------|----------------|--------------|----------------------------------------|-----|-------------------------------------------------------------------|-------------------------------------------------------------|
+| <#…> | <new user/role> | <flag=state> | <created via real entry point> | <…> | <GET /bonus/{id} / admin card / profile page> | <API delete / rollback / snapshot reset / retire> |
 
 ## Exit criteria (go/no-go thresholds — locked BEFORE testing)
 > Define the verdict in advance, measured against fixed thresholds rather than judged after the fact. Approved together with the items. Any unmet criterion → NO-GO.
