@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.57.0] - 2026-11-29
+
+### Added (evidence discipline: control probe, typed blocked, log/DB evidence rules)
+- **Control probe for absence claims.** A manifest item marked `"absence": true` ("X no longer happens",
+  "no second charge") passes only with a control run (same state, one value changed so X must occur) quoted
+  in `report.json` as `controlQuote` or `controlArtifactRef`. `verify-evidence.sh` fails an absence pass
+  without one, or with a control artifact that isn't in the bundle. A control that didn't produce X → `blocked`.
+- **Typed `blocked`.** Every `blocked` row in `report.json` carries `blockedReason`: `unreachable` (outside
+  QA's reach, name who confirms) / `spec-question` (expected behaviour undecided) / `not-run` (documented
+  attempt stopped by time/env/tooling). Gate-enforced by `verify-evidence.sh`.
+- **`mock-ui` evidence type** — a UI state reached by stubbing a response proves the rendering only, never
+  behaviour or the backend contract; not runtime evidence for the evidence-gate.
+- **`test-oracle.md` → "When a log line or a DB read counts as a raw observation"**: count before fetch
+  (capped samples), no conclusion on a truncated line, window + timezone stated, wide search incl. admin
+  writes, units before thresholds, one-off vs recurring, DB row = state at read time, absence in the log ≠
+  absence of the event.
+- 8 new cases in `scripts/tests/verify-evidence.test.sh` (24 total).
+
+### Changed
+- `report.json` rows with `result: blocked` and no valid `blockedReason` now fail the evidence gate
+  (and therefore the merge-gate hook). Add the reason to in-flight reports.
+
+### Notes
+- Ideas from `hereisnick7/qa-main` (control probe, three kinds of ⏩, mock covers looks only) and
+  `hereisnick7/qa-logs` / `qa-database` (log and DB evidence rules), checked against Loki/VictoriaLogs docs.
+
 ## [2.56.0] - 2026-11-29
 
 ### Added (branch-review: domain lenses; payments pack: provider bug classes)

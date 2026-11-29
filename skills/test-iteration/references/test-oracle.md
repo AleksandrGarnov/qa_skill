@@ -44,4 +44,26 @@ In the manifest / checklist, each item carries its **expected + source**:
 
 At execution (step 8) the bucket is `pass` only when the raw output **matches that expected / the invariant holds** — recorded in the report's Actual column against the Expected, not against plausibility. At step 9 the self-audit names, for each critical/AC pass, the independent expected it was checked against.
 
-> Sources: Barr, Harman, McMinn, Shahamiri, Yoo — *The Oracle Problem in Software Testing: A Survey* (IEEE TSE, 2015); ISTQB Glossary (*test oracle*); Chen et al. — *Metamorphic Testing: A Review of Challenges and Opportunities* (ACM CSUR, 2018); property-based testing (QuickCheck lineage).
+## When a log line or a DB read counts as a raw observation
+
+A log or a DB row is `log` / `observed-data` evidence only when the read itself can't mislead:
+
+- **Count before you fetch.** A log query is capped (a `limit` arg, a tool's default of 10–100 lines, a
+  server max). If the sample hit the cap, it is partial: "the error line isn't there" proves nothing. Get
+  the count first (`count_over_time`, `| stats count()`), then pull lines.
+- **No conclusion on a truncated line.** A cut-off line (line-size limit, tool truncation, broken JSON)
+  is re-fetched whole or narrowed by its id before anything is built on it.
+- **State the window and the timezone** next to the quote (`2026-11-29 10:00–10:15 UTC`). A window
+  that doesn't cover the action, or a mixed timezone, is the most common reason the line "isn't there".
+- **Search wide on a "doesn't add up" symptom** — the business id, the user id, and admin/back-office
+  writes (POST/PATCH by staff) in the same window, not only the service you expect.
+- **Units before thresholds.** Check the currency and the unit (minor vs major, ms vs s) in the line
+  before comparing it with an expected value.
+- **One-off or recurring?** Say which: one matching event, or N in the window.
+- **A DB row is the state at read time, not history.** Quote it with the time of the read
+  (`as of 10:14 UTC`); for "what happened when", use an audit/history table's own timestamps. Reads are
+  non-prod and read-only (the global rule).
+- **Absence in the log is not absence of the event** — a rejected request may log nothing. Judge the
+  outcome by the resulting state (status, balance) and use the log for the "why".
+
+> Sources: Barr, Harman, McMinn, Shahamiri, Yoo — *The Oracle Problem in Software Testing: A Survey* (IEEE TSE, 2015); ISTQB Glossary (*test oracle*); Chen et al. — *Metamorphic Testing: A Review of Challenges and Opportunities* (ACM CSUR, 2018); property-based testing (QuickCheck lineage).; Grafana Loki query limits (`max_entries_limit_per_query`, `max_line_size`) and VictoriaLogs querying docs (`limit`, `stats count()`); log-investigation rules from `hereisnick7/qa-logs` and `hereisnick7/qa-database`.
