@@ -18,6 +18,10 @@ Shared mutable test data is the most common cause of "why did this pass yesterda
 ## 4. Validate before executing
 Before the run, confirm the data is actually in the state the check assumes — the account exists with the right role, the flag is set, the seed rows are present and well-formed. Catching a data problem here saves it being mis-diagnosed as a product `blocked` mid-run.
 
+**Read back what you created — don't trust the write's 200.** After creating a precondition, re-read the object through the real interface (the API `GET`, the admin card, the profile page) and compare it field by field with what you sent. Servers clamp, default, round or drop fields without an error; a check run on the state you *assumed* instead of the state that *exists* proves nothing. The re-read is the item's `setupReadBack` in `report.json`. Two consequences:
+- **A mismatch is a finding**, not an obstacle — "−5 % and 250 % are saved as-is", "the currency was ignored and EUR stored" are negative cases the server's missing validation hands you.
+- **An ambiguous write (timeout, dropped connection) is read before it's retried** — the object may already exist, and a blind retry creates a duplicate the next check then trips over.
+
 ## 5. Teardown / retire (the step everyone skips)
 Tests that create data must clean it up — otherwise staging accumulates stale records that slow queries, exhaust unique identifiers, and turn into false positives/negatives for the next run (and the next tester). Choose the lightest teardown that works:
 - **API-driven teardown** — delete what you created through the app's own endpoints (preferred for E2E-style manual runs that span services).
@@ -33,5 +37,7 @@ Stale data hides bugs that only appear against current shapes; refreshing too of
 - **Step 6 (checklist):** the Test-data **preconditions** table (setup) gains a matching **teardown** line per item — creation and cleanup are one decision, not an afterthought.
 - **Step 8 (execution):** provision a fresh, isolated subject per scenario; validate its state before triggering; tear it down (or record why it's safe to leave) after.
 - **Never** let TDM become a reason to touch production: masked non-prod copies and synthetic data only.
+
+> Read-back and "read before retry" from the admin-automation agents in `hereisnick7/bonusmaker` / `wagermaker` (verify every write, exit code for "written but read-back differs").
 
 > Sources: Total Shift Left — *Test Data Management Strategy 2026* (per-run isolation, containerized provisioning, cleanup/teardown, "poor test data = #1 cause of flaky, ~40% of failures"); TestRail — *Test Data Management Best Practices* (masking, synthetic data, refresh cadence); ARDURA — *Test Data Management Strategy Guide* (masked-vs-synthetic tradeoff, GDPR/CCPA); *Test Environment Management: A Practical Guide* (isolation, scheduled decommissioning, "30–40% of testing time lost to data prep").
