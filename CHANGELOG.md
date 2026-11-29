@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.58.0] - 2026-11-29
+
+### Added (scope & impact: typed Jira↔diff comparison, labelled dependents)
+- **Manifest `### Scope & impact` block (step 5.8)**, required by `verify-context.sh`:
+  - `scope:` lines type each ticket↔diff difference: `match` / `scope-reduction` (AC not implemented) /
+    `scope-expansion` / `interpretation-gap` / `undocumented`. A non-match line ends with `->` an item or a
+    PO question.
+  - `impact:` lines label each dependent outside the diff `[FACT]` / `[HYPOTHESIS]` / `[UNKNOWN]`.
+    FACT/HYPOTHESIS name `evidence: file:line`; every line ends with `->` an item or a PO question.
+  - `no ticket` and `impact: no dependents (<how checked>)` are the explicit empty forms.
+- 11 new cases in `scripts/tests/verify-context.test.sh` (21 total); fixtures in `finalize-gate.test.sh` and
+  `docs/demo/merge-gate-demo.sh` carry the block.
+
+### Changed
+- A manifest without a valid `### Scope & impact` block now fails `verify-context.sh` (and the merge-gate
+  hook). Add the block to in-flight manifests.
+
+### Notes
+- Idea from `hereisnick7/qa-analyze` (Jira-vs-MR comparison, FACT/HYPOTHESIS/UNKNOWN impact map).
+
 ## [2.57.0] - 2026-11-29
 
 ### Added (evidence discipline: control probe, typed blocked, log/DB evidence rules)
