@@ -31,6 +31,14 @@ def is_pass(v) -> bool:
     n = str(v or '').strip().lower()
     return n.startswith('pass') or n == 'ok'
 
+def is_blocked(v) -> bool:
+    return str(v or '').strip().lower().startswith('blocked')
+
+# unreachable: needs someone/something outside QA's reach (name who can confirm);
+# spec-question: the expected behaviour is undecided (a PO/author question);
+# not-run: reachable, but time/env/tooling stopped the attempt (documented attempt).
+BLOCKED_REASONS = {'unreachable', 'spec-question', 'not-run'}
+
 artifact_ids = {a.get('id') for a in artifacts.get('artifacts', []) if a.get('id')}
 results_by_item = {}
 for row in report.get('results', []):
@@ -55,6 +63,21 @@ for item_id, rows in results_by_item.items():
         for ref in row.get('artifactRefs', []) or []:
             if ref not in artifact_ids:
                 fail(f"item {item_id} references missing artifact '{ref}'")
+
+        # An absence claim ("X no longer happens") passes vacuously if X could never have happened in
+        # that setup. The pass must carry the control run: same state with one value changed so X MUST
+        # occur — a raw quote or an artifact. No control -> the absence was never shown to be meaningful.
+        if is_pass(row.get('result')) and items.get(item_id, {}).get('absence'):
+            ctl_ref = str(row.get('controlArtifactRef', '')).strip()
+            if ctl_ref and ctl_ref not in artifact_ids:
+                fail(f"item {item_id} control probe references missing artifact '{ctl_ref}'")
+            elif not (str(row.get('controlQuote', '')).strip() or ctl_ref):
+                fail(f"item {item_id} passes an absence claim without a control probe (controlQuote / controlArtifactRef where X does occur)")
+        # 'blocked' hides three different gaps with three different owners; the type must be named.
+        if is_blocked(row.get('result')):
+            reason = str(row.get('blockedReason', '')).strip().lower()
+            if reason not in BLOCKED_REASONS:
+                fail(f"item {item_id} is blocked without a typed blockedReason ({'/'.join(sorted(BLOCKED_REASONS))}), got '{reason}'")
 
 for row in report.get('independentReexecution', []):
     item_id = str(row.get('itemId', '')).strip() or '?'
@@ -125,5 +148,5 @@ if violations:
     print(f"{len(violations)} evidence violation(s) — structured evidence gate is red")
     raise SystemExit(1)
 
-print('EVIDENCE-OK: runtime ACs have real evidence, critical path corroborated, artifact refs valid')
+print('EVIDENCE-OK: runtime ACs have real evidence, critical path corroborated, absence claims control-probed, blocked items typed, artifact refs valid')
 PY

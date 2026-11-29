@@ -179,6 +179,49 @@ cat > "$tmp/report_ate_ref.json" <<JSON
 JSON
 assert_eq "acceptanceTestEquivalent backed by ref -> exit 0" "0" "$(rc "$tmp/manifest_good.json" "$tmp/report_ate_ref.json" "$tmp/artifacts.json")"
 
+# --- control probe for absence claims ("X no longer happens") ---
+cat > "$tmp/manifest_absence.json" <<JSON
+{
+  "schemaVersion": 1,
+  "items": [{"id": "3", "journeyRef": "J1", "acRefs": [], "criticalPath": false, "absence": true}],
+  "acceptanceCriteria": []
+}
+JSON
+mk_absence() {  # $1 = file, $2 = result, $3 = extra JSON fields
+  cat > "$1" <<JSON
+{"schemaVersion": 1, "results": [{"itemId": "3", "result": "$2", "evidenceType": "api-response", "round": "R1", "rawQuote": "HTTP 200 no second charge"$3}], "acMatrix": [], "independentReexecution": []}
+JSON
+}
+mk_absence "$tmp/r_abs_ok.json" "pass" ', "controlQuote": "same request without the key -> HTTP 200, 2 ledger rows"'
+assert_eq "absence pass with control probe -> exit 0" "0" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_ok.json" "$tmp/artifacts.json")"
+mk_absence "$tmp/r_abs_noctl.json" "pass" ''
+assert_eq "absence pass without control probe -> exit 1" "1" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_noctl.json" "$tmp/artifacts.json")"
+mk_absence "$tmp/r_abs_blank.json" "Passed" ', "controlQuote": "   "'
+assert_eq "absence 'Passed' with blank control -> exit 1" "1" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_blank.json" "$tmp/artifacts.json")"
+mk_absence "$tmp/r_abs_fail.json" "fail" ''
+assert_eq "absence fail needs no control -> exit 0" "0" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_fail.json" "$tmp/artifacts.json")"
+mk_absence "$tmp/r_abs_ctlref.json" "pass" ', "controlArtifactRef": "api-R1-1"'
+assert_eq "absence pass with control artifact ref -> exit 0" "0" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_ctlref.json" "$tmp/artifacts.json")"
+mk_absence "$tmp/r_abs_ctlbad.json" "pass" ', "controlArtifactRef": "nope"'
+assert_eq "absence pass with missing control artifact -> exit 1" "1" "$(rc "$tmp/manifest_absence.json" "$tmp/r_abs_ctlbad.json" "$tmp/artifacts.json")"
+
+# --- blocked needs a typed reason ---
+mk_blocked() {  # $1 = file, $2 = result, $3 = extra JSON fields
+  cat > "$1" <<JSON
+{"schemaVersion": 1, "results": [{"itemId": "2", "result": "$2", "evidenceType": "code-read", "round": "R1", "rawQuote": "401 on staging login"$3}], "acMatrix": [], "independentReexecution": []}
+JSON
+}
+for r in unreachable spec-question not-run; do
+  mk_blocked "$tmp/r_blk_$r.json" "blocked" ", \"blockedReason\": \"$r\""
+  assert_eq "blocked with reason '$r' -> exit 0" "0" "$(rc "$tmp/manifest_good.json" "$tmp/r_blk_$r.json" "$tmp/artifacts.json")"
+done
+mk_blocked "$tmp/r_blk_none.json" "blocked" ''
+assert_eq "blocked without blockedReason -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/r_blk_none.json" "$tmp/artifacts.json")"
+mk_blocked "$tmp/r_blk_bad.json" "Blocked (env)" ', "blockedReason": "later"'
+assert_eq "blocked with unknown reason -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/r_blk_bad.json" "$tmp/artifacts.json")"
+mk_blocked "$tmp/r_blk_case.json" "BLOCKED" ', "blockedReason": " Spec-Question "'
+assert_eq "blocked reason is case/space-insensitive -> exit 0" "0" "$(rc "$tmp/manifest_good.json" "$tmp/r_blk_case.json" "$tmp/artifacts.json")"
+
 assert_eq "missing manifest json -> exit 1" "1" "$(rc "$tmp/nope_manifest.json" "$tmp/report_good.json" "$tmp/artifacts.json")"
 assert_eq "missing report json -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/nope_report.json" "$tmp/artifacts.json")"
 assert_eq "missing artifacts index -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/report_good.json" "$tmp/nope_artifacts.json")"
