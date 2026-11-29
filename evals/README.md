@@ -18,6 +18,11 @@ bash evals/check-structure.sh      # prints STRUCTURE-OK or the violations; exit
 - every relative `.md` link inside `skills/` resolves;
 - no **orphan** reference: every file under `skills/*/references/` is mentioned by a skill, script, or
   the README (a reference nothing points at is guidance the model is never sent to);
+- every script a skill names (`foo.sh`) exists in `scripts/`;
+- **twin lists agree** (`evals/check-twins.py`): every full evidence-type list in `skills/` equals the
+  step-8 canon in `test-iteration/SKILL.md`; every backticked runtime list uses only types
+  `verify-evidence.sh` accepts; every `BLOCKED_REASONS` value is explained in `test-iteration/SKILL.md`.
+  One vocabulary stated in several files drifts silently otherwise;
 - every eval scenario is fully wired.
 
 ### 2. Behavioral — spends tokens, run by hand
@@ -61,3 +66,19 @@ green run is not evidence. Run 01 and 03 together: they are the two sides of one
 `evals/NN-name/` with `SCENARIO.md` (human rubric), `prompt.txt`, `check.sh` (sources `lib.sh`, ends with
 `eval_finish`), a non-empty `fixture/`, and optionally `setup.sh`. The structural check and the runner
 pick it up automatically.
+
+## Prompt audit — by hand, before a large SKILL.md edit
+
+The structural check catches mechanical drift; it can't see a rule stated twice in different words or two
+rules that quietly disagree. Before a large edit of a `SKILL.md` (or every few releases), read it whole and
+list findings by type (method from `hereisnick7/agent-audit`):
+
+- **DUPLICATE** — the same rule stated twice; keep one, point the other at it.
+- **STALE** — names a file, flag, step or section that no longer exists. `grep` before calling it stale.
+- **DRIFT** — two copies of one list that differ (add a twin check for it if it can recur).
+- **CONTRADICTION** — two rules that give different answers on a real input; name the input.
+- **COMPRESSIBLE** — prose that can say the same in fewer words. A rule written after an incident can be
+  rephrased, never dropped.
+
+Apply the fixes, then re-run `bash evals/check-structure.sh` and the behavioral evals the edit touches
+(`evals/run.sh --repeat 5` for a `description` change) — the audit is done only when they still pass.
