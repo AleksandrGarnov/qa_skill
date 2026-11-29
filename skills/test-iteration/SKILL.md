@@ -35,6 +35,8 @@ Runs a git branch through a full pre-merge QA cycle and produces a fail-closed v
 > - the templates ([checklist-manifest](references/checklist-manifest-template.md) — the single checklist/contract · [test-report](references/test-report-template.md)) → when you build each artifact; **[example-cycle.md](references/example-cycle.md)** shows the filled shape end to end.
 
 ### 1. Context + prior-test history
+**Resume before you start.** If `.claude/qa-run.json` exists for this branch and declares a `journal`, this is a **continuing run**, not a new one: read the journal's `## Resume here`, `## Left on stand` and the log first, continue from the recorded step (don't redo approved steps or re-ask answered questions), and say in one line where you're picking up.
+
 Read `CLAUDE.md`: stack, **base branch**, **staging target** (+ any version/commit endpoint), the **test-docs path**, and how testing is done here (adapt if it differs — e.g. CI-only). Invoke **`jira-context`** for the ticket's summary, AC (tagged explicit/inferred and runtime/static), repro, status, and **discussion** comments. The AC — not the diff — are the primary source of what to verify.
 
 **AC-missing gate:** if AC are missing and the user can't supply them, flag the run `exploratory — requirements unverified`, cap the verdict at `⚠️ GO (exploratory)` (never a clean GO), and run a structured exploratory pass ([exploratory-charter.md](references/exploratory-charter.md)).
@@ -69,6 +71,8 @@ Invoke **`branch-review`** (deduplicated, risk-ranked code + security findings �
 **Done when:** the adversarial subagent has run; every landed attack has a **reproducing test that actually went red** and is recorded (unfixed); unreproducible claims were discarded; and all scenarios (landed + not-landed) are queued for the checklist.
 
 ### 4.7. Pre-test interview (extract the intent the ticket/code can't give)
+Answers settled on earlier tasks live in `<test-docs-path>/qa-settled.md` ([settled-answers.md](references/settled-answers.md)); `qa-interview` reads it and doesn't re-ask them.
+
 **Right-size first:** run the **`qa-interview`** skill only when the change earns it — money/state logic, ambiguous or missing ACs, a new feature/flow, or ≥3 interacting parameters. For a trivial change (copy/CSS, a localized refactor, a well-specified one-liner) **skip it with a one-line note** ("qa-interview — N/A: copy-only, no intent to clarify") and go straight to step 5. When it does run, it interrogates the author / PO / dev for the knowledge that only lives in their head and that the gates downstream need: the **exact oracle** (what "correct" means + where the number comes from), the **business rules**, the **valid/forbidden state transitions**, the **real boundaries** (is null ≠ 0?), the **worst-case failure**, what's **out of scope**, and what **"done"** means. Reuse the context already gathered (steps 1–4.5) as its recon; it asks ≤5 consequence-framed questions per round with a recommended default, and folds each answer into the manifest — oracle → `Expected source`, rules/states/boundaries → tagged items + `## Technique coverage`, danger → adversarial items, out-of-scope → `N/A` surfaces, "done" → exit criteria, and a `### Clarifications` block under `## Context`. **A critical question left unanswered is parked as a `blocked` critical item + a PO question — which makes a clean GO impossible** (never guess an oracle/rule the verdict depends on). Skipping this step means the step-5 checklist is built from guesses — the step-6.5 review flags a manifest whose oracles/rules trace to no clarification.
 **Done when:** either the interview ran and its answers are folded into the manifest (oracle/items/techniques/exit-criteria + `### Clarifications`) with any unresolved critical ambiguity parked as a `blocked` critical item — **or** it was skipped as `N/A` with a recorded one-line reason for a trivial change.
 
@@ -115,7 +119,7 @@ Then gate the manifest **before showing it for approval** (freeze the surfaces l
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-coverage.sh" <manifest.md> <report.md>    # journey-rooting + technique + oracle (report may be a stub here)
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-gap.sh"      <manifest.md> <bundle>/surfaces.txt   # must print GAP-OK — every changed surface mapped
 ```
-`verify-context.sh` fails closed if the Discussion / Prior-tests / Research / Adversarial blocks are empty; `verify-gap.sh` fails closed if any changed surface has no covering item or reasoned N/A — so the front-loaded steps **and** proportional coverage **cannot be skipped**. Record the frozen `surfaces.txt` path as `surfaces` in the run-state (`.claude/qa-run.json`) so the **merge-gate hook re-checks the Test-Gap gate (`GAP-OK`) at merge**, not just at approval.
+`verify-context.sh` fails closed if the Discussion / Prior-tests / Research / Adversarial / Scope & impact blocks are empty or malformed; `verify-gap.sh` fails closed if any changed surface has no covering item or reasoned N/A — so the front-loaded steps **and** proportional coverage **cannot be skipped**. Record the frozen `surfaces.txt` path as `surfaces` in the run-state (`.claude/qa-run.json`) so the **merge-gate hook re-checks the Test-Gap gate (`GAP-OK`) at merge**, not just at approval.
 **Done when:** a journey-rooted manifest with a filled `## Context` (CONTEXT-OK) + items (ID + journey ref) + a `## Changed-surface coverage` map (GAP-OK) + exit criteria including the mandatory core.
 
 ### 6.5. Independent completeness review
@@ -141,13 +145,14 @@ report_md="$(printf '%s\n' "$bundle" | sed -n 's/^REPORT-MD: //p')"
 report_json="$(printf '%s\n' "$bundle" | sed -n 's/^REPORT-JSON: //p')"
 artifacts_json="$(printf '%s\n' "$bundle" | sed -n 's/^ARTIFACTS-JSON: //p')"
 surfaces_txt="$(printf '%s\n' "$bundle" | sed -n 's/^SURFACES: //p')"
+journal_md="$(printf '%s\n' "$bundle" | sed -n 's/^JOURNAL-MD: //p')"
 bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
 # freeze the changed-surface set into the bundle so the Test-Gap gate re-checks it at merge
 "${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "$ARGUMENTS" > "$surfaces_txt"
 
 mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude"
-printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
-  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "<test-docs-path>/qa-knowledge.md" \
+printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
+  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "<test-docs-path>/qa-knowledge.md" "$journal_md" \
   > "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"
 ```
 Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both.
@@ -179,6 +184,7 @@ Rules:
 - **`flaky`** (flips on the same build) is a gap, not pass/fail — re-observe 1–2×; a retried pass is telemetry, not health. Flaky on the critical path blocks a clean GO.
 - **Check against the oracle, not plausibility.** The bucket is `pass` only if the raw output **equals the item's independently-derived expected** (step-5 oracle) — or, for an oracle-hard item, its **metamorphic invariant held**. "A value came back and looks reasonable" is not a pass; a computed/money/state item whose expected was never derived independently is a GAP, not a `pass`.
 - **Provision fresh, isolated; tear down after** ([test-data-management.md](references/test-data-management.md)). Create the subject/data for each scenario through the real entry point (synthetic/new, never a raw production copy), so runs can't pollute each other; after the check, **remove what you created** (API delete / rollback / snapshot reset) or record why it's safe to leave — created data left behind becomes the next run's false positive.
+- **Keep the run journal as you go** (`journal.md` in the bundle — the run's only memory across sessions). Append to its log, with UTC time: dev/PO answers **near-verbatim** with who said it, each hypothesis and what confirmed or refuted it, waits ("provider callback pending since 10:40"). Add every piece of data/flag/config you create on staging to `## Left on stand` **when you create it**; at teardown set its status to `reverted` / `removed`, or `kept: <reason>` (e.g. needed for the re-test). Before stopping for any reason, rewrite `## Resume here`: round, last completed item, next step, what it waits on. `verify-journal.sh` (run by the merge-gate hook) fails while a stand row is open or the resume point is empty.
 **Done when:** every item has a full execution record checked against its independent expected/invariant; nothing was silently dropped, proxied, or self-downgraded; and no cited constraint went without a real attempt first.
 
 ### 8.5. Independent re-execution of the critical path (unbiased corroboration)
@@ -214,7 +220,7 @@ Record GO **only** for a clean GO — never for `GO with deferrals`, `explorator
 **Done when:** ledger + both orphan axes + Evidence column + self-audit + `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` + `GAP-OK`; verdict justified against the fixed criteria; a clean GO recorded to the confidence ledger.
 
 ### 10. Re-test loop (if not GO)
-On new fixes, don't restart — re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
+On new fixes, don't restart — start from the journal (resume point, what's still on the stand, the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
 
 ### 11. Close the loop to Jira (optional — explicit confirmation)
 Offer to post a concise QA summary as a ticket comment (verdict, executed/pass/fail counts, open blockers, report link). It's an **outward-facing write**: show the exact text, post only on explicit "yes", via the Atlassian MCP to the `jira-context` key. Skip silently if declined or the MCP is unavailable.

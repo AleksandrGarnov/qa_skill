@@ -33,6 +33,7 @@ print_paths() {
   report_json="$bundle_dir/report.json"
   artifacts_json="$bundle_dir/artifacts.json"
   surfaces_txt="$bundle_dir/surfaces.txt"
+  journal_md="$bundle_dir/journal.md"
   gates_dir="$bundle_dir/gates"
   artifacts_dir="$bundle_dir/artifacts"
 
@@ -43,6 +44,7 @@ print_paths() {
   printf 'REPORT-JSON: %s\n' "$report_json"
   printf 'ARTIFACTS-JSON: %s\n' "$artifacts_json"
   printf 'SURFACES: %s\n' "$surfaces_txt"
+  printf 'JOURNAL-MD: %s\n' "$journal_md"
   printf 'GATES-DIR: %s\n' "$gates_dir"
   printf 'ARTIFACTS-DIR: %s\n' "$artifacts_dir"
 }
@@ -65,6 +67,11 @@ case "$cmd" in
     mkdir -p "$bundle_dir" "$gates_dir" "$artifacts_dir" "$artifacts_dir/logs" "$artifacts_dir/api" "$artifacts_dir/screenshots" "$artifacts_dir/notes" || exit 1
     if [ ! -f "$artifacts_json" ]; then
       printf '{\n  "artifacts": []\n}\n' > "$artifacts_json"
+    fi
+    journal_md="$(printf '%s\n' "$paths" | sed -n 's/^JOURNAL-MD: //p')"
+    # seed the run journal (never overwrite: it is the run's memory across sessions)
+    if [ ! -f "$journal_md" ]; then
+      printf '# Run journal — %s / %s\n## Resume here\n<round · last completed step/item · next step · what it waits on>\n## Left on stand\n| What | Where / id | Created (step / item) | Status |\n|---|---|---|---|\n## Log (append-only, UTC)\n' "$task_id" "$run_id" > "$journal_md"
     fi
     printf '%s\n' "$paths"
     ;;

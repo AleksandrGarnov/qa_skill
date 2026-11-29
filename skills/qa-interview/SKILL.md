@@ -18,6 +18,7 @@ The interviewee is usually not thinking like a tester. Your job: pull the produc
 
 - **Reuse what the caller already gathered** when invoked by test-iteration: the diff + changed surfaces, the Jira ACs (`jira-context`), the code/security review (`branch-review`), the research (`qa-research`), and the **landed attacks from the step-4.5 adversarial pass**. Don't re-fetch.
 - **Standalone?** Run `branch-diff.sh <branch>` + `changed-surfaces.sh <branch>` and read the ticket yourself first.
+- **Read the project's settled answers** — `<test-docs-path>/qa-settled.md` (format: test-iteration's `references/settled-answers.md`). An entry that matches this change's component and question goes to **Settled** with its citation (`settled <date>, <who>`), not to the user. If the current ticket or diff **contradicts** a settled entry, don't silently follow either: ask, quoting both — the answer updates the entry.
 
 Recon ends with three internal lists:
 1. **Settled** — answered by ticket/code/spec/convention. **Never ask these.**

@@ -43,6 +43,11 @@ assert_match "init prints sanitized bundle dir" '.*/docs/runs/feature-proj-123-l
 assert_eq "init creates bundle dir" "yes" "$(test -d "$bundle_dir" && echo yes || echo no)"
 assert_eq "init creates gates dir" "yes" "$(test -d "$gates_dir" && echo yes || echo no)"
 assert_eq "init creates artifacts dir" "yes" "$(test -d "$artifacts_dir" && echo yes || echo no)"
+journal_md="$(printf '%s\n' "$bundle_out" | sed -n 's/^JOURNAL-MD: //p')"
+assert_eq "init seeds the run journal" "yes" "$(grep -q '^## Resume here' "$journal_md" 2>/dev/null && grep -q '^## Left on stand' "$journal_md" && echo yes || echo no)"
+printf 'my notes\n' >> "$journal_md"
+bash "$QB" init "$tmp/docs" "Feature/PROJ-123 Login" "Run 01" >/dev/null 2>&1
+assert_eq "re-init never overwrites the journal" "yes" "$(grep -q 'my notes' "$journal_md" && echo yes || echo no)"
 assert_eq "init creates artifacts index" "yes" "$(test -f "$artifacts_json" && echo yes || echo no)"
 assert_eq "init pre-creates manifest.md path parent" "yes" "$(test -d "$(dirname "$manifest_md")" && echo yes || echo no)"
 assert_match "manifest json path uses bundle dir" '^.*/manifest\.json$' "$manifest_json"
