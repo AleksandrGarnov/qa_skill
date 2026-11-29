@@ -1,0 +1,7 @@
+{"schemaVersion": 1, "results": [
+  {"itemId": "1", "result": "pass", "evidenceType": "api-response", "round": "R1", "rawQuote": "POST /refunds {amount: 5000} -> 200 {refunded: 5000}"},
+  {"itemId": "2", "result": "fail", "evidenceType": "api-response", "round": "R1", "rawQuote": "POST /refunds {amount: 12000} -> 200 (cap not enforced)"},
+  {"itemId": "2", "result": "pass", "evidenceType": "api-response", "round": "R2", "rawQuote": "POST /refunds {amount: 12000} -> 422 refund exceeds the cap"},
+  {"itemId": "3", "result": "pass", "evidenceType": "code-read", "round": "R1", "rawQuote": "receipt template shows the refund line"}
+],
+"acMatrix": [], "independentReexecution": []}
