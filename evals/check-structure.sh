@@ -44,6 +44,19 @@ while IFS= read -r f; do
   fi
 done < <(find "$ROOT/skills" -path '*/references/*' -name '*.md' | LC_ALL=C sort)
 
+echo "▶ every script a skill names exists"
+missing_scripts=""
+for n in $(grep -rhoE '[A-Za-z0-9_.-]+\.sh' "$ROOT/skills" | sed 's#.*/##' | LC_ALL=C sort -u); do
+  [ -f "$ROOT/scripts/$n" ] || [ -f "$ROOT/$n" ] || missing_scripts="$missing_scripts $n"
+done
+if [ -z "$missing_scripts" ]; then ok "all named scripts exist"
+else for n in $missing_scripts; do bad "a skill names $n but it doesn't exist"; done; fi
+
+echo "▶ twin lists agree (one vocabulary, stated in several files)"
+twins="$(python3 -I "$ROOT/evals/check-twins.py" "$ROOT")"
+if [ -z "$twins" ]; then ok "evidence vocabulary, runtime set and blocked reasons agree across skills and gates"
+else while IFS= read -r l; do bad "twin drift: $l"; done <<< "$twins"; fi
+
 echo "▶ eval scenarios are fully wired"
 for dir in "$ROOT"/evals/[0-9]*/; do
   [ -d "$dir" ] || continue
