@@ -4,7 +4,7 @@
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|paths|state ..." >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|paths|state|resume ..." >&2; exit 2; }
 
 slugify() {
   printf '%s' "$1" \
@@ -123,8 +123,52 @@ PY
         ;;
     esac
     ;;
+  resume)
+    # The whole restart packet for a fresh session, in one call: run-state + paths + the journal's
+    # `## Resume here` and `## Left on stand` (never the append-only log — it is evidence, not context).
+    # A session resumed from this packet starts at a few KB instead of re-reading the whole run.
+    state_file="${2:-}"
+    [ -n "$state_file" ] || { echo "usage: qa-bundle.sh resume <qa-run.json>" >&2; exit 2; }
+    [ -f "$state_file" ] || { echo "RESUME-NONE: no active run-state at $state_file — this is a fresh run"; exit 1; }
+    python3 - <<'PY' "$state_file"
+import json, sys
+from pathlib import Path
+
+try:
+    state = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+except (OSError, ValueError) as e:
+    print(f'RESUME-FAIL: unreadable run-state: {e}')
+    raise SystemExit(1)
+
+print(f"RUN: {state.get('runId', '?')} · branch {state.get('branch', '?')} · round {state.get('currentRound', '?')} · status {state.get('status', '?')}")
+for key, label in (('bundleDir', 'BUNDLE-DIR'), ('manifestMd', 'MANIFEST-MD'), ('manifestJson', 'MANIFEST-JSON'),
+                   ('reportMd', 'REPORT-MD'), ('reportJson', 'REPORT-JSON'), ('artifactsIndexJson', 'ARTIFACTS-JSON'),
+                   ('surfaces', 'SURFACES'), ('knowledge', 'KNOWLEDGE'), ('journal', 'JOURNAL-MD')):
+    if state.get(key):
+        print(f'{label}: {state[key]}')
+gates = state.get('gates') or {}
+if gates:
+    print('GATES: ' + ' '.join(f'{k}={v}' for k, v in gates.items()))
+
+journal = state.get('journal')
+if not journal or not Path(journal).is_file():
+    print(f'RESUME-FAIL: run-state declares no readable journal ({journal or "unset"}) — nothing to resume from')
+    raise SystemExit(1)
+
+keep = False
+for line in Path(journal).read_text(encoding='utf-8').splitlines():
+    if line.startswith('## '):
+        h = line.lower()
+        keep = 'resume' in h or 'left on stand' in h
+        if keep:
+            print('--- journal: ' + line[3:].strip())
+        continue
+    if keep and line.strip():
+        print(line)
+PY
+    ;;
   *)
-    echo "unknown command: $cmd (use init|paths|state)" >&2
+    echo "unknown command: $cmd (use init|paths|state|resume)" >&2
     exit 2
     ;;
 esac

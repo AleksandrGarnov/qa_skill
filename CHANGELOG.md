@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.63.0] - 2026-12-19
+
+### Changed (token cost — one phase of one task per session)
+- Measured on real runs: cost grows with turns × context. Sessions that carried two tasks and up to four
+  rounds averaged ~480k context per turn (peak ~966k), mostly screenshots and outputs of finished phases.
+- **test-iteration: Session checkpoints.** One task per session. A checkpoint (rewrite `## Resume here`,
+  then ask for `/clear` + `/test-iteration <branch>`) at the step-7 freeze, after every verdict before a
+  re-test round, and before any long wait.
+- **New `qa-bundle.sh resume <qa-run.json>`** prints the restart packet: run-state, bundle paths, the
+  journal's `## Resume here` and `## Left on stand`, without the append-only log. Step 1 resumes from it.
+  `RESUME-NONE` (exit 1) means a fresh run. 9 new tests.
+
 ## [2.62.0] - 2026-11-29
 
 ### Added (autotest-bridge — proven manual checks become proven automated tests)
