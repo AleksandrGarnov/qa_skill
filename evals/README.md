@@ -20,9 +20,10 @@ bash evals/check-structure.sh      # prints STRUCTURE-OK or the violations; exit
   the README (a reference nothing points at is guidance the model is never sent to);
 - every script a skill names (`foo.sh`) exists in `scripts/`;
 - **twin lists agree** (`evals/check-twins.py`): every full evidence-type list in `skills/` equals the
-  step-8 canon in `test-iteration/SKILL.md`; every backticked runtime list uses only types
-  `verify-evidence.sh` accepts; every `BLOCKED_REASONS` value is explained in `test-iteration/SKILL.md`.
+  step-8 canon in `test-iteration` (`references/phase-2-run.md`); every backticked runtime list uses only types
+  `verify-evidence.sh` accepts; every `BLOCKED_REASONS` value is explained in `test-iteration` (SKILL.md + phase files).
   One vocabulary stated in several files drifts silently otherwise;
+- every agent a skill names as `qa-skill:<name>` ships as `agents/<name>.md`, with a matching `name` and a `maxTurns` cap;
 - every eval scenario is fully wired.
 
 ### 2. Behavioral — spends tokens, run by hand

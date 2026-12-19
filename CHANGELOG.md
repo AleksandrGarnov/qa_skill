@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.66.0] - 2026-12-19
+
+### Changed (token cost — test-iteration loads one phase at a time)
+- `skills/test-iteration/SKILL.md` goes from 57 KB to 13 KB. It is now a router: principles, the subagent
+  table, context hygiene and *Start* (`qa-bundle.sh resume` decides fresh vs continuing and which step).
+- The steps move without rule changes into three phase files, each read when its phase starts:
+  - `references/phase-1-plan.md` — steps 1–7, until checkpoint (a);
+  - `references/phase-2-run.md` — steps 8–8.5;
+  - `references/phase-3-verdict.md` — steps 9–12, until checkpoint (b).
+  Each lists the references its steps need. A session running step 8 now carries ~23 KB of skill prose
+  instead of 57 KB on every turn.
+- Gate prose shortened where the script already prints the reason (the `verify-*.sh` failure catalogues
+  in steps 6, 7 and 9). The gates and the rules are unchanged.
+- `evals/check-twins.py` reads the evidence vocabulary and blocked reasons from SKILL.md and the phase
+  files.
+
 ## [2.65.0] - 2026-12-19
 
 ### Added (token cost — subagents bounded by Claude Code, not by the prompt)
