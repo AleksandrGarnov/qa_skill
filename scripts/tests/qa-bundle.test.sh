@@ -102,5 +102,30 @@ assert_eq "state validate fails on missing required fields" "1" "$?"
 bash "$QB" mystery >/dev/null 2>&1
 assert_eq "unknown command exits 2" "2" "$?"
 
+# resume — the restart packet for a fresh session: state + paths + Resume here / Left on stand, never the log
+journal_md="$bundle_dir/journal.md"
+printf '# Run journal — PROJ-123 / run-01\n## Resume here\nR1 · last done: item 4 · next: step 8 item 5\n## Left on stand\n| What | Where / id | Created (step / item) | Status |\n|---|---|---|---|\n| test user | uid 7 | 8 / #2 | open |\n## Log (append-only, UTC)\n- 10:14 UTC · dev: "SECRET-LOG-LINE"\n' > "$journal_md"
+python3 - "$tmp/state_good.json" "$journal_md" "$tmp/state_resume.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1])); s["journal"] = sys.argv[2]
+json.dump(s, open(sys.argv[3], "w"))
+PY
+resume_out="$(bash "$QB" resume "$tmp/state_resume.json" 2>/dev/null)"; resume_rc=$?
+assert_eq "resume exits 0 for a run-state with a journal" "0" "$resume_rc"
+assert_match "resume prints run, branch and round" '^RUN: run-01 · branch feature/PROJ-123-login · round R1' "$resume_out"
+assert_match "resume prints the manifest path" "MANIFEST-MD: $manifest_md" "$resume_out"
+assert_match "resume prints the Resume here body" 'next: step 8 item 5' "$resume_out"
+assert_match "resume prints open stand rows" '\| test user \| uid 7 \| 8 / #2 \| open \|' "$resume_out"
+if printf '%s' "$resume_out" | grep -q 'SECRET-LOG-LINE'; then
+  echo "FAIL - resume leaves the append-only log out"; fail=$((fail+1))
+else echo "ok   - resume leaves the append-only log out"; pass=$((pass+1)); fi
+
+bash "$QB" resume "$tmp/nope.json" >/dev/null 2>&1
+assert_eq "resume with no run-state exits 1 (fresh run)" "1" "$?"
+bash "$QB" resume "$tmp/state_good.json" >/dev/null 2>&1
+assert_eq "resume with no journal declared exits 1" "1" "$?"
+bash "$QB" resume >/dev/null 2>&1
+assert_eq "resume without args exits 2" "2" "$?"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
