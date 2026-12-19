@@ -34,6 +34,15 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 
 Record one line per spawn in the report's `## Run cost` (phase · model · tool calls · tokens, from the subagent's usage) — so a cost spike is visible and the budgets can be tuned from data.
 
+## Session checkpoints (one phase of one task per session)
+
+Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The journal already holds everything a later phase needs, so the run is split at fixed points:
+
+- **One task per session.** A different task key (or branch) is never started in a session that ran another — finish or checkpoint the current one first.
+- **Checkpoint at:** (a) the step-7 freeze, before step 8; (b) every verdict (step 9), before a re-test round; (c) any long wait (dev fix, provider callback, access request).
+- **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on), make sure `## Left on stand` is current, then tell the user in one line: *checkpoint — run `/clear`, then `/test-iteration <branch>`; I'll continue from step N*. Stop there — don't carry on in the bloated session.
+- **Resume reads the packet, not the past:** step 1 starts from `qa-bundle.sh resume` and opens the manifest/report only for the items the next step touches. Don't re-read references or past outputs the next step doesn't need.
+
 ## Steps
 
 > **Open the reference before the step that needs it — a link you didn't `Read` is guidance you didn't get.** These steps deliberately keep the *method* in `references/*.md` and only the imperative here; that only works if you actually load them. `Read` the file at the **start** of the relevant step, not by name alone:
@@ -47,7 +56,7 @@ Record one line per spawn in the report's `## Run cost` (phase · model · tool 
 > - the templates ([checklist-manifest](references/checklist-manifest-template.md) — the single checklist/contract · [test-report](references/test-report-template.md)) → when you build each artifact; **[example-cycle.md](references/example-cycle.md)** shows the filled shape end to end.
 
 ### 1. Context + prior-test history
-**Resume before you start.** If `.claude/qa-run.json` exists for this branch and declares a `journal`, this is a **continuing run**, not a new one: read the journal's `## Resume here`, `## Left on stand` and the log first, continue from the recorded step (don't redo approved steps or re-ask answered questions), and say in one line where you're picking up.
+**Resume before you start.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" resume "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"`. `RESUME-NONE` = a fresh run. Otherwise, if the packet's branch is this branch, this is a **continuing run**: it prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step (don't redo approved steps or re-ask answered questions); grep the journal's log only for the answer you need, don't read it whole. Say in one line where you're picking up.
 
 Read `CLAUDE.md`: stack, **base branch**, **staging target** (+ any version/commit endpoint), the **test-docs path**, and how testing is done here (adapt if it differs — e.g. CI-only). Invoke **`jira-context`** for the ticket's summary, AC (tagged explicit/inferred and runtime/static), repro, status, and **discussion** comments. The AC — not the diff — are the primary source of what to verify.
 
@@ -171,6 +180,8 @@ Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.j
 
 The bundled **PreToolUse hook** (`hooks/hooks.json` → `finalize-gate.sh`) reads this file and **blocks a `git merge`/`git push`/`gh pr merge` with exit 2** unless `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` all pass (plus `GAP-OK` when `surfaces` is set, and `LEARNED-OK` when a `knowledge` base is set) — so a skipped checklist item, ungathered context, an **untested changed surface**, or an **unaddressed known recurring risk** physically cannot reach a merge, regardless of what the agent does. If `manifestJson` / `reportJson` / `surfaces` / `knowledge` are declared in the run-state, they must exist on disk too. (If this project merges via PR/CI rather than locally, point the hook's matcher at that action instead — see the hook comment.)
 
+**Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and hand over to a fresh session per *Session checkpoints*.
+
 ### 8. Run on staging — a full execution record per item
 **Entry criteria (don't start until they hold):** the target is non-prod; staging is reachable; **THIS branch's commit is deployed** —
 ```bash
@@ -233,7 +244,7 @@ Record GO **only** for a clean GO — never for `GO with deferrals`, `explorator
 **Done when:** ledger + both orphan axes + Evidence column + self-audit + `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` + `GAP-OK`; verdict justified against the fixed criteria; a clean GO recorded to the confidence ledger.
 
 ### 10. Re-test loop (if not GO)
-On new fixes, don't restart — start from the journal (resume point, what's still on the stand, the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
+**Checkpoint (b)** after the verdict: a re-test round starts in a fresh session. On new fixes, don't restart — start from the journal (`qa-bundle.sh resume`: resume point, what's still on the stand; grep the log for the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
 
 **Offer automation after a verdict.** Once the run has passing items (GO, or the passing part of a NO-GO), offer the **`autotest-bridge`** skill in one line — it turns this bundle's stable checks into acceptance tests in a separate repo, each proven green and red on staging. Offer only; never start it on your own.
 
