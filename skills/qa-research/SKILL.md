@@ -23,6 +23,8 @@ Pick the first available search tool. The last option works on a bare Claude Cod
 
 **Scale effort.** 1-2 topics → 1 agent; 3-5 topics → one agent per topic; don't spawn multiple agents for a single topic.
 
+**Searches run in the agents, never in the calling session.** One search result is ~25 KB; run inline, four of them stay in the caller's context for every later turn of the QA run. The caller gets only the agents' findings in the output format below (≤ ~4 KB per agent). Search inline only when no agent can be spawned, and say so.
+
 **One pass is not enough — drill the specifics.** A first broad search surfaces *names* (a mechanism, a class, a known failure mode); each specific that bears on the change gets a **follow-up search** to turn it into a concrete, testable scenario. Don't stop at the general hit and paste a summary — the value is the surfaced scenarios becoming checks, not the citation.
 
 **Per-agent prompt** (avoid duplication): (a) the diff / changed files, (b) the one topic assigned to this agent, (c) the drill-specifics rule above, (d) output format below, (e) "done" = surfaced scenarios are concrete and sourced, specifics drilled, no filler.
