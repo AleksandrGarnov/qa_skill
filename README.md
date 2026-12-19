@@ -98,6 +98,21 @@ Deterministic, security-sensitive steps run as scripts, not as model improvisati
 
 All scripts have self-contained tests under `scripts/tests/` (no framework needed) — run them with `bash scripts/tests/run-all.sh`.
 
+### Bounded subagents (`agents/`)
+
+The subagents the cycle spawns ship as agent definitions, so Claude Code enforces their turn cap, model and tool set instead of a budget written in the prompt (measured: prompt-only budgets were exceeded 2–5×, every spawn ran on the most expensive model, each started at ~40k tokens of inherited tool schemas).
+
+| Agent | Used by | Model | Turn cap | Tools |
+|---|---|---|---|---|
+| `qa-adversary` | test-iteration 4.5 | session | 40 | Bash, Read, Grep, Glob, Write |
+| `qa-completeness-reviewer` | test-iteration 6.5 | session | 25 | Read, Grep, Glob |
+| `qa-executor` | test-iteration 8 (large manifests) | session | 60 | inherited |
+| `qa-reexecutor` | test-iteration 8.5 | sonnet | 25 | Bash, Read |
+| `qa-diff-reviewer` | branch-review (subagent tier) | session | 30 | Read, Grep, Glob, Bash |
+| `qa-finding-scorer` | branch-review scorer | sonnet | 15 | Read, Grep, Glob |
+
+Under the plugin they're `qa-skill:<name>`; a manual install links them under `<name>`; without either the skills fall back to `general-purpose` with the model and cap in the prompt.
+
 ### Merge-gate hook (hard enforcement — discloses a behavior change)
 
 This plugin ships a **PreToolUse hook** (`hooks/hooks.json`) that fires before a branch-finalizing command (`git merge` / `git push` / `gh pr merge`) and **blocks it (exit 2)** while a QA run is active but its gates aren't green (`CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK`, plus `GAP-OK` when a frozen `surfaces` list is present, `LEARNED-OK` when a `knowledge` base is present, and `SIDECARS-OK` + `EVIDENCE-OK` when JSON sidecars are present). This moves enforcement out of the agent's step list — a checklist item can't be skipped even if the agent skips running the gate. It is a **no-op unless `.claude/qa-run.json` exists** (written by `test-iteration` at approval) **and the command operates on that run's own branch** — a push/merge of a *different* branch in the same working copy is allowed (the gate relaxes only when it can prove a different branch, never opening a bypass), so ordinary pushes outside a QA run, and work on unrelated branches, are never affected. Its command detection also covers `git -C <dir>`, `git -c k=v`, and `git --no-pager` forms, so the gate can't be sidestepped by a global git option. If your project merges via PR/CI rather than locally, retarget the matcher in `hooks/hooks.json` (documented in `scripts/finalize-gate.sh`).
@@ -166,7 +181,7 @@ Claude Code fetches the plugin, tracks its version, and handles updates (`/plugi
 
 ### Option C — manual symlink, all projects (macOS/Linux fallback)
 
-Clone and symlink the skills into `~/.claude/skills/` with a single script:
+Clone and symlink the skills into `~/.claude/skills/` and the bounded subagents into `~/.claude/agents/` with a single script:
 
 ```bash
 git clone https://github.com/AleksandrGarnov/qa_skill.git
@@ -185,6 +200,7 @@ Copy the skills you need into the project's repository and commit them. Note `te
 ```bash
 cp -r skills/test-iteration skills/branch-review skills/qa-research /path/to/project/.claude/skills/
 cp -r scripts /path/to/project/.claude/skills/test-iteration/   # keep scripts reachable
+cp agents/*.md /path/to/project/.claude/agents/                 # bounded subagents (optional)
 ```
 
 > **Plugin vs manual install.** `${CLAUDE_PLUGIN_ROOT}` and cross-skill invocation are only guaranteed under the **plugin install (Option B)** or the **skills CLI (Option A)**. With a manual symlink/per-project copy (Options C/D) the skills fall back to running the equivalent git commands inline — they still work, just without the script-level determinism. Option A or B is recommended.
