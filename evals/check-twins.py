@@ -7,12 +7,15 @@ Usage: python3 -I evals/check-twins.py <repo-root>
 """
 import os, re, sys
 root = sys.argv[1]
-skill = os.path.join(root, "skills/test-iteration/SKILL.md")
+ti = os.path.join(root, "skills/test-iteration")
+# test-iteration's prose = the router SKILL.md + the phase files it loads
+skill_files = [os.path.join(ti, "SKILL.md")] + sorted(
+    os.path.join(ti, "references", f) for f in os.listdir(os.path.join(ti, "references")) if f.startswith("phase-"))
 gate = open(os.path.join(root, "scripts/verify-evidence.sh"), encoding="utf-8").read()
 BT = chr(96)
 tok = r'[a-z][a-z:-]*'
 # canonical full evidence vocabulary = the step-8 "evidence type" line
-canon_line = next(l for l in open(skill, encoding="utf-8") if l.lstrip().startswith("- **evidence type**"))
+canon_line = next(l for f in skill_files for l in open(f, encoding="utf-8") if l.lstrip().startswith("- **evidence type**"))
 canon = set(re.findall(BT + '(' + tok + ')' + BT, canon_line.split("(")[0]))
 runtime = set(re.findall(r"'([a-z-]+)'", re.search(r"runtime_evidence = \{([^}]*)\}", gate).group(1)))
 runtime_aliases = runtime | {"api"}   # prose shorthand for api-response
@@ -33,7 +36,7 @@ for d, _, files in os.walk(os.path.join(root, "skills")):
                     print(f"{where}: runtime evidence list {sorted(toks)} has a type the gate doesn't accept {sorted(runtime)}")
 # blocked reasons: the gate's closed set must be the set the prose teaches
 reasons = set(re.findall(r"'([a-z-]+)'", re.search(r"BLOCKED_REASONS = \{([^}]*)\}", gate).group(1)))
-text = open(skill, encoding="utf-8").read()
+text = "".join(open(f, encoding="utf-8").read() for f in skill_files)
 for r in sorted(reasons):
     if BT + r + BT not in text:
-        print(f"skills/test-iteration/SKILL.md: blocked reason {r!r} (verify-evidence.sh) is never explained")
+        print(f"skills/test-iteration (SKILL.md + phase files): blocked reason {r!r} (verify-evidence.sh) is never explained")
