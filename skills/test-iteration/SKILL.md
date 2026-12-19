@@ -29,18 +29,23 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 - **A tool-call budget** — defaults: adversarial 4.5 **40**, completeness review 6.5 **25**, re-execution 8.5 **25** per batch (a project's `CLAUDE.md` may set its own). Pass it the inputs it needs (diff, manifest, map) so the budget goes to the work, not to re-discovery.
 - **Stop on the first unambiguous answer.** One clear confirmation or refutation closes an item; don't keep collecting.
 - **Budget exhausted → return what's done plus `budget exhausted: <what's left>`.** Never a silent partial: the leftover becomes a GAP / `blocked (not-run)`, not a pass.
-- **A reply contract** — the structured format the step asks for, **≤ ~4 KB**. Raw outputs (responses, logs, screenshots) go into the bundle's `artifacts/` and are referenced by id, not pasted into the reply.
+- **A reply contract** — the structured format the step asks for, **≤ ~4 KB**. Raw outputs (responses, logs, screenshots) go into the bundle's `artifacts/` via `capture.sh` (pass the subagent the bundle path) and are referenced by id, not pasted into the reply.
 - **Model by kind of work** — judgment (4.5 attacks, 6.5 gap-finding) on the main model; mechanical replay of given commands (8.5) and the review scorer may use a cheaper one.
 
 Record one line per spawn in the report's `## Run cost` (phase · model · tool calls · tokens, from the subagent's usage) — so a cost spike is visible and the budgets can be tuned from data.
 
-## Session checkpoints (one phase of one task per session)
+## Context hygiene (one phase of one task per session; raw output in the bundle)
 
 Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The journal already holds everything a later phase needs, so the run is split at fixed points:
 
 - **One task per session.** A different task key (or branch) is never started in a session that ran another — finish or checkpoint the current one first.
 - **Checkpoint at:** (a) the step-7 freeze, before step 8; (b) every verdict (step 9), before a re-test round; (c) any long wait (dev fix, provider callback, access request).
 - **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on), make sure `## Left on stand` is current, then tell the user in one line: *checkpoint — run `/clear`, then `/test-iteration <branch>`; I'll continue from step N*. Stop there — don't carry on in the bloated session.
+- **Raw output goes to the bundle, not into the session.** Any command whose output can be long (API calls, log/DB queries, page dumps) runs through `capture.sh` — the full output is saved as an artifact and registered in `artifacts.json`, only the lines you need are printed; cite it in `report.json` by `artifactRef`, quote the proving line as `rawQuote`:
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/scripts/capture.sh" "$bundle_dir" api-R1-7 --kind api --grep '"status"|"balance"' -- bash -c 'curl -s … '
+  ```
+  `--grep` (or `--head N`) picks what's printed; the evidence stays whole on disk. In the browser, read state with a targeted `javascript_tool`/`find` extraction, not a full-page text dump or a screenshot; take a screenshot only when the check is visual, and save it under `artifacts/screenshots/`. Subagents follow the same rule.
 - **Resume reads the packet, not the past:** step 1 starts from `qa-bundle.sh resume` and opens the manifest/report only for the items the next step touches. Don't re-read references or past outputs the next step doesn't need.
 
 ## Steps
@@ -180,7 +185,7 @@ Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.j
 
 The bundled **PreToolUse hook** (`hooks/hooks.json` → `finalize-gate.sh`) reads this file and **blocks a `git merge`/`git push`/`gh pr merge` with exit 2** unless `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` all pass (plus `GAP-OK` when `surfaces` is set, and `LEARNED-OK` when a `knowledge` base is set) — so a skipped checklist item, ungathered context, an **untested changed surface**, or an **unaddressed known recurring risk** physically cannot reach a merge, regardless of what the agent does. If `manifestJson` / `reportJson` / `surfaces` / `knowledge` are declared in the run-state, they must exist on disk too. (If this project merges via PR/CI rather than locally, point the hook's matcher at that action instead — see the hook comment.)
 
-**Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and hand over to a fresh session per *Session checkpoints*.
+**Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and hand over to a fresh session per *Context hygiene*.
 
 ### 8. Run on staging — a full execution record per item
 **Entry criteria (don't start until they hold):** the target is non-prod; staging is reachable; **THIS branch's commit is deployed** —
@@ -191,7 +196,7 @@ The bundled **PreToolUse hook** (`hooks/hooks.json` → `finalize-gate.sh`) read
 
 Run each item by hand — **trigger via the real entry point** (UI / API as a client); `repl`/`cli`/DB queries are for **setup and reading state**, not for driving the flow. **Never upload a file to the server.** For **every item** record a 4-part **execution record** in the markdown report **and** in `report.json` using the same item ID:
 - **how run** — the *verbatim* command/steps actually used (not "checked the balance");
-- **raw output** — the actual response/log/value, quoted;
+- **raw output** — the actual response/log/value, quoted (the proving lines; the full output is its `capture.sh` artifact);
 - **evidence type** — `observed-data`/`api-response`/`log`/`code-read`/`unit:mocked`/`unit:integration`/`mock-ui` (a UI state reached by stubbing the response — proves the screen renders that state, never the behaviour or the backend contract);
 - **bucket** — pass / fail / blocked / flaky / N/A (reason) / not executed.
 
