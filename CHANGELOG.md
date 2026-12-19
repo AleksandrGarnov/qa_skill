@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.65.0] - 2026-12-19
+
+### Added (token cost — subagents bounded by Claude Code, not by the prompt)
+- Measured on real runs: budgets written only in the prompt were exceeded 2–5× (a 25-call blind re-run
+  took 66 turns, an execution batch 136). Every spawn ran on Opus. Each started at ~40k tokens of
+  inherited tool schemas.
+- **New `agents/`** with an enforced `maxTurns`, a fixed model where the work is mechanical, and a
+  minimal tool set:
+  - `qa-adversary` (4.5, 40 turns);
+  - `qa-completeness-reviewer` (6.5, 25, read-only, no CLAUDE.md);
+  - `qa-executor` (step-8 batches for large manifests, 60);
+  - `qa-reexecutor` (8.5, sonnet, 25);
+  - `qa-diff-reviewer` and `qa-finding-scorer` (branch-review, 30 / sonnet 15).
+  Each agent file carries its rules and reply contract, so the spawn prompt carries only inputs.
+- test-iteration and branch-review spawn these agents. Fallbacks: `<name>` on a manual install, otherwise
+  `general-purpose` with the model and cap in the prompt. `## Run cost` records the agent per spawn.
+- `install.sh` / `uninstall.sh` link and unlink the agents into `~/.claude/agents/`.
+- `evals/check-structure.sh` checks that every `qa-skill:<agent>` a skill names is shipped, that the
+  frontmatter name matches the file, and that every agent has a turn cap.
+
 ## [2.64.0] - 2026-12-19
 
 ### Added (token cost — raw output stays in the bundle)
