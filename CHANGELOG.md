@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.64.0] - 2026-12-19
+
+### Added (token cost — raw output stays in the bundle)
+- Measured on real runs: tool results were the bulk of the context, among them 42 screenshots,
+  a 50 KB page dump, four 27 KB search results and a 20 KB Jira response. Each one is re-sent on every
+  later turn of the session.
+- **New `capture.sh <bundle-dir> <artifact-id> [--kind] [--head N] [--grep RE] [--width W] -- <cmd…>`.**
+  Saves the full output under `artifacts/<kind>/`, registers it in `artifacts.json` (id, path, kind,
+  command, exit code, time, size) and prints only a short view. Passes the command's exit code through and
+  never overwrites an existing artifact id. 20 tests.
+- **test-iteration:** long outputs (API, logs, DB, page dumps) go through `capture.sh` and are cited by
+  `artifactRef`. Browser state is read with a targeted extraction; a screenshot only for a visual check.
+  Subagents get the bundle path and follow the same rule.
+- **qa-research:** searches run in the research agents, never in the calling session.
+
 ## [2.63.0] - 2026-12-19
 
 ### Changed (token cost — one phase of one task per session)
