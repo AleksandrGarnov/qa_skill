@@ -1,0 +1,54 @@
+# test-iteration — phase 3: verdict and follow-up (steps 9–12)
+
+Loaded by [SKILL.md](../SKILL.md) after step 8.5. Ends at **checkpoint (b)**; steps 11–12 run when asked or when a defect escapes.
+
+> **Open before you start:** [test-report-template.md](test-report-template.md) · [escaped-defects.md](escaped-defects.md) (step 12 only).
+
+### 9. Report + fail-closed verdict
+Write the report ([test-report-template.md](test-report-template.md)). It **leads with a coverage ledger** (`approved N · executed X · blocked Y · not-run Z`) — never a "clean/objective" narrative over an incomplete run. Every bug carries **exact, copy-pasteable repro steps from a clean start** (literal commands, not a mechanism summary), a **`Fingerprint`** (component · symbol · root cause, no line numbers) and a **`Repro provenance`** — `executed` / `derived` / `script only — not reproducible by hand: <reason>` — so the dev knows whether the steps were actually run as written. One root cause → one bug block listing its symptoms. On a RE-TEST the report **opens** with the *Prior findings* table: each prior finding matched by Fingerprint and marked fixed / still open / **`regressed`** (fixed before, failing again — a broken fix, ranked above same-severity open bugs, and a red regression).
+
+Run **two-axis orphan detection**: **AC ↔ tests** and **changed-code ↔ tests** (from the step-5 map) — surface any uncovered AC, uncovered changed symbol, or unfounded/drift item. **Evidence-gate the AC matrix:** a runtime-behaviour AC on `code-read`/`unit:mocked` evidence alone is a **GAP** (needs ≥1 `observed-data`/`api`/`log`); an AC covered only by mocked tests needs ≥1 real-data corroboration of the same behaviour (the mock↔reality match — a contract test). Encode the same AC matrix in `report.json` with stable `acId` + `coveringItemIds`, because `verify-evidence.sh` reads the sidecar rather than prose. Fill the **Open questions for PO** block from step-5 Jira↔code discrepancies.
+
+**Pre-verdict self-audit:** for every AC-pass and critical-path item, quote the raw output that proves **its own claim** **and name the independently-derived expected it was checked against** (or the metamorphic invariant that held) — nothing to quote, or nothing independent to check it against, ⇒ GAP. Then run the **mechanical gates**:
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/verify-context.sh"  <manifest.md>               # must print CONTEXT-OK
+"${CLAUDE_PLUGIN_ROOT}/scripts/verify-report.sh"   <report.md>                 # must print REPORT-OK
+"${CLAUDE_PLUGIN_ROOT}/scripts/verify-coverage.sh" <manifest.md> <report.md>   # must print COVERAGE-OK
+"${CLAUDE_PLUGIN_ROOT}/scripts/verify-gap.sh"      <manifest.md> <bundle>/surfaces.txt   # must print GAP-OK
+```
+Each gate prints what failed (incomplete execution record, missing repro/`Fingerprint`/`Repro provenance`, a skipped or unrooted item, an oracle that names the implementation, an unmapped surface) — fix the report or manifest, never the gate. When `manifest.json` + `report.json` + `artifacts.json` exist, also run `verify-sidecars.sh` (md↔json item IDs agree) then `verify-evidence.sh` (runtime AC evidence, raw quotes/artifact refs, corroboration, control probes, read-backs, typed `blocked`).
+
+Write the report into **both** `report.md` (human audit artifact) and `report.json` (same item IDs / AC matrix / verdict, machine-readable), then update the run-state (`.claude/qa-run.json`). Running the gates here is early feedback; the binding enforcement is the merge-gate hook.
+
+**Verdict — fail-closed:** GO only if `CONTEXT-OK` **and** `REPORT-OK` **and** `COVERAGE-OK` **and** every critical-path `pass` is corroborated by the step-8.5 independent re-run (or guaranteed by a green acceptance test) **and** every exit criterion (core + project) is met against the fixed thresholds, not a fresh judgement at report time. Any open blocker/major, critical-path coverage <100%, a blocked/unrun critical item, an AC passing on sub-gate evidence, or a red regression → not a clean GO. `exploratory` caps at ⚠️ GO (exploratory); "GO with deferrals" only with mitigation + owner + fix-date per deferred item.
+
+**On a clean ✅ GO**, record it to the confidence ledger — one row per changed component — so the trust streak that step 1 reads grows run-over-run (a clean GO is the positive signal; an escape later resets it at step 12):
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/confidence.sh" record <test-docs-path>/qa-confidence.md "<component>" go "<adw/run id>"
+```
+Record GO **only** for a clean GO — never for `GO with deferrals`, `exploratory`, or NO-GO (those aren't the reliability signal).
+**Done when:** ledger + both orphan axes + Evidence column + self-audit + `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` + `GAP-OK`; verdict justified against the fixed criteria; a clean GO recorded to the confidence ledger.
+
+### 10. Re-test loop (if not GO)
+**Checkpoint (b)** after the verdict: a re-test round starts in a fresh session. On new fixes, don't restart — start from the journal (`qa-bundle.sh resume`: resume point, what's still on the stand; grep the log for the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
+
+**Offer automation after a verdict.** Once the run has passing items (GO, or the passing part of a NO-GO), offer the **`autotest-bridge`** skill in one line — it turns this bundle's stable checks into acceptance tests in a separate repo, each proven green and red on staging. Offer only; never start it on your own.
+
+### 11. Close the loop to Jira (optional — explicit confirmation)
+Offer to post a concise QA summary as a ticket comment (verdict, executed/pass/fail counts, open blockers, report link). It's an **outward-facing write**: show the exact text, post only on explicit "yes", via the Atlassian MCP to the `jira-context` key. Skip silently if declined or the MCP is unavailable.
+
+### 12. Learn from escapes (lite — only if a defect later escapes a GO build)
+If a defect surfaces after GO, capture it ([escaped-defects.md](escaped-defects.md)) with its **"why not caught"** category (missing edge case / no real-data observation / thin regression / mocked-only / no AC), add a regression check, flag the component as a future hotspot, and if a category repeats, fix that step of the process — not just the bug. Then **distil it into a learned check** so it re-enters every future checklist for that component (the feedback loop, not just a one-off log):
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" add <test-docs-path>/learned-checks.md "<component>" "<the check that would have caught it>" "<the escape that taught it>"
+```
+If the **"why not caught" category recurs for that component** (≥2 escapes), also record it as a failure-mode profile so future runs on that component are forced to address it (the Learned-risk gate):
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh" add <test-docs-path>/qa-knowledge.md "<component>" "<recurring risk/category>" "<required technique/check>" "<freq>" "<escape id>"
+```
+A recurring killer item that proved its worth (caught bugs across runs) is also worth adding, not only post-GO escapes. Step 5 pulls both stores back in automatically. Lightweight: a log line + the store rows + a memory note. Run the **`qa-learn`** skill once to seed both stores from the project's whole history, then periodically to re-rank.
+
+Also **record the escape to the confidence ledger** — it resets that component's clean-GO streak, so the presence advice at step 1 honestly reflects that this task class just slipped:
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/confidence.sh" record <test-docs-path>/qa-confidence.md "<component>" escape "<run id>"
+```
