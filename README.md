@@ -108,6 +108,7 @@ The subagents the cycle spawns ship as agent definitions, so Claude Code enforce
 | `qa-completeness-reviewer` | test-iteration 6.5 | session | 25 | Read, Grep, Glob |
 | `qa-executor` | test-iteration 8 (large manifests) | session | 60 | inherited |
 | `qa-reexecutor` | test-iteration 8.5 | sonnet | 25 | Bash, Read |
+| `qa-reporter` | test-iteration 9 | session | 40 | Bash, Read, Write, Edit, Grep, Glob |
 | `qa-diff-reviewer` | branch-review (subagent tier) | session | 30 | Read, Grep, Glob, Bash |
 | `qa-finding-scorer` | branch-review scorer | sonnet | 15 | Read, Grep, Glob |
 

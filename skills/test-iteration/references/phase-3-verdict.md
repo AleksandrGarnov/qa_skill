@@ -2,6 +2,8 @@
 
 Loaded by [SKILL.md](../SKILL.md) after step 8.5. Ends at **checkpoint (b)**; steps 11–12 run when asked or when a defect escapes.
 
+**Step 9 runs in a fresh context.** Spawn `qa-skill:qa-reporter` (SKILL.md → Subagent economy) with the run-state path, the bundle dir, the plugin root, the round and the `## Run cost` lines; it reads this file and the template itself, writes the report, runs the gates until they pass and returns the verdict. Then, in the main session: re-run the gates once (their last lines must match the reply — a mismatch means the report isn't done), update the run-state, record a clean GO to the confidence ledger for the `COMPONENTS` it lists, and go on to step 10. A reply with `budget exhausted` or a red gate is not a verdict — spawn it again on what's left.
+
 > **Open before you start:** [test-report-template.md](test-report-template.md) · [escaped-defects.md](escaped-defects.md) (step 12 only).
 
 ### 9. Report + fail-closed verdict
@@ -30,7 +32,7 @@ Record GO **only** for a clean GO — never for `GO with deferrals`, `explorator
 **Done when:** ledger + both orphan axes + Evidence column + self-audit + `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` + `GAP-OK`; verdict justified against the fixed criteria; a clean GO recorded to the confidence ledger.
 
 ### 10. Re-test loop (if not GO)
-**Checkpoint (b)** after the verdict: a re-test round starts in a fresh session. On new fixes, don't restart — start from the journal (`qa-bundle.sh resume`: resume point, what's still on the stand; grep the log for the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
+**Checkpoint (b)** after the verdict: update the journal and carry on — no stop, no instructions to the user. Waiting for the dev's fixes is a checkpoint (c) wait: say in one line what the run waits on. On new fixes, don't restart — start from the journal (`qa-bundle.sh resume`: resume point, what's still on the stand; grep the log for the answers already given), then re-run only the failed/blocked items + a regression pass on what they could touch, against the **bumped build** (re-testing the failed build proves nothing). Record each defect's `found in round` / `fix verified in round`; the AC matrix is the source of truth across rounds. A defect marked fixed in an earlier round that fails again is **`regressed`**, not re-filed — same block, same Fingerprint, status flipped. Repeat until GO (or the user calls it).
 
 **Offer automation after a verdict.** Once the run has passing items (GO, or the passing part of a NO-GO), offer the **`autotest-bridge`** skill in one line — it turns this bundle's stable checks into acceptance tests in a separate repo, each proven green and red on staging. Offer only; never start it on your own.
 
