@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.67.0] - 2026-12-21
+
+### Changed (test-iteration runs to the verdict without stopping for the user)
+- Checkpoints no longer stop the run and tell the user to run `/clear` and invoke the skill again. The
+  model can't run `/clear`, so in practice the run stalled until the user typed something, and then
+  carried on in the same bloated session anyway.
+- At checkpoint (a) (the freeze) and (b) (the verdict) the skill updates the journal and carries on in
+  the same turn. Only a real wait (c) — a dev fix, a provider callback, an access request — ends the
+  turn, with one line on what the run waits on and no instructions to the user.
+- **New agent `qa-reporter`** (`agents/qa-reporter.md`, turn cap 40): step 9 — report, gates, fail-closed
+  verdict — runs in a fresh context that reads the bundle from zero, so the long run session doesn't
+  carry the report work. The main session re-runs the gates once, updates the run-state and records a
+  clean GO to the confidence ledger.
+
 ## [2.66.0] - 2026-12-19
 
 ### Changed (token cost — test-iteration loads one phase at a time)

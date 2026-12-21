@@ -22,7 +22,7 @@ Runs a git branch through a full pre-merge QA cycle and produces a fail-closed v
 - **Read the task's discussion before analysing it.** Before forming bug theories or designing checks, read the **Jira comments + PR review comments** — the dev's rationale and reviewers' findings often confirm/refute a theory before a run is spent. Applies to ad-hoc work too, not only step 1.
 - **Don't read secrets.** Never read `.env`/secret files; if a step needs a variable, ask the user.
 
-## Subagent economy (every subagent this skill spawns: 4.5, 6.5, 8, 8.5, branch-review passes)
+## Subagent economy (every subagent this skill spawns: 4.5, 6.5, 8, 8.5, 9, branch-review passes)
 
 A subagent with no budget re-reads the repo, explores past the first answer, and returns a transcript instead of a result. Real runs show budgets written only in the prompt get ignored (a 25-call re-run took 66 turns, an executor 136), every spawn ran on the most expensive model, and each started at ~40k tokens of inherited tool schemas. So the budget, model and tool set live in **agent definitions shipped with the plugin**, where Claude Code enforces them:
 
@@ -32,6 +32,7 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
 | 8 execution batch (large manifests only) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
 | 8.5 blind re-execution | `qa-skill:qa-reexecutor` | sonnet | 25 | Bash, Read |
+| 9 report + verdict | `qa-skill:qa-reporter` | session model | 40 | Bash, Read, Write, Edit, Grep, Glob |
 | branch-review reviewer / scorer | `qa-skill:qa-diff-reviewer` / `qa-skill:qa-finding-scorer` | session / sonnet | 30 / 15 | read-only |
 
 The agent file carries the rules and the reply contract, so the spawn prompt carries **only the inputs**: the diff/AC/manifest rows/commands it needs, the staging target, the bundle dir and the plugin root (`${CLAUDE_PLUGIN_ROOT}`, for `capture.sh` and references). Don't restate the rules — that's paid output on every spawn.
@@ -43,13 +44,14 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 
 Record one line per spawn in the report's `## Run cost` (phase · agent · model · turns · tokens, from the subagent's usage) — so a cost spike is visible and the caps can be tuned from data.
 
-## Context hygiene (one phase of one task per session; raw output in the bundle)
+## Context hygiene (one task per session; the run never stops for the user; raw output in the bundle)
 
-Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The journal already holds everything a later phase needs, so the run is split at fixed points:
+Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The user hands over the task once; the skill carries it to the verdict on its own. It never asks the user to run a command (`/clear` or a re-invocation) — the model can't run `/clear`, so such a stop only stalls the run. Fresh context comes from agents instead:
 
-- **One task per session.** A different task key (or branch) is never started in a session that ran another — finish or checkpoint the current one first.
-- **Checkpoint at:** (a) the step-7 freeze, before step 8; (b) every verdict (step 9), before a re-test round; (c) any long wait (dev fix, provider callback, access request).
-- **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on), make sure `## Left on stand` is current, then tell the user in one line: *checkpoint — run `/clear`, then `/test-iteration <branch>`; I'll continue from step N*. Stop there — don't carry on in the bloated session.
+- **One task per session.** A different task key (or branch) is never started in a session that ran another — finish the current one first.
+- **Checkpoint at:** (a) the step-7 freeze; (b) every verdict (step 9); (c) any long wait (dev fix, provider callback, access request).
+- **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on) and make sure `## Left on stand` is current — so the run survives a context compaction or a new session. Then **carry on in the same turn**: (a) → step 8; (b) → the next round, or the end of the run. Only (c) ends the turn, with one line saying what the run waits on; when the user next writes (or the run is started again), continue from the journal. No instructions to the user at any checkpoint.
+- **Heavy phases start fresh in an agent.** Step 9 (report + gates + verdict) runs in `qa-skill:qa-reporter`, which reads the bundle from zero; large step-8 manifests run in `qa-skill:qa-executor` batches. The main session keeps only their short replies.
 - **Raw output goes to the bundle, not into the session.** Any command whose output can be long (API calls, log/DB queries, page dumps) runs through `capture.sh` — the full output is saved as an artifact and registered in `artifacts.json`, only the lines you need are printed; cite it in `report.json` by `artifactRef`, quote the proving line as `rawQuote`:
   ```bash
   "${CLAUDE_PLUGIN_ROOT}/scripts/capture.sh" "$bundle_dir" api-R1-7 --kind api --grep '"status"|"balance"' -- bash -c 'curl -s … '
@@ -62,7 +64,7 @@ Every turn re-sends the whole session, so cost grows with *turns × context*, no
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" resume "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"
 ```
-`RESUME-NONE` = a fresh run → phase 1, step 1. Otherwise, if the packet's branch is this branch, it's a **continuing run**: it prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. A packet for a *different* branch means another run is active — checkpoint or finish it first (one task per session).
+`RESUME-NONE` = a fresh run → phase 1, step 1. Otherwise, if the packet's branch is this branch, it's a **continuing run**: it prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. A packet for a *different* branch means another run is active — finish it first (one task per session).
 
 ## Steps — three phases, one file each
 
