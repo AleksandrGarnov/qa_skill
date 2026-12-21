@@ -1,6 +1,6 @@
 # test-iteration — phase 2: run (steps 8–8.5)
 
-Loaded by [SKILL.md](../SKILL.md) when the journal says the manifest is frozen. Start from `qa-bundle.sh resume`; open only the manifest rows you are about to run. Ends at the report (phase 3), usually in the same session.
+Loaded by [SKILL.md](../SKILL.md) when the journal says the manifest is frozen. Start from `qa-bundle.sh resume`; open only the manifest rows you are about to run. Ends at the report (phase 3), in the same session — step 9 itself runs in the `qa-skill:qa-reporter` agent.
 
 > **Open before you start:** [test-oracle.md](test-oracle.md) (pass/fail against the expected; logs/DB reads as evidence) · [test-data-management.md](test-data-management.md) (provisioning, teardown) · [verifier-reliability.md](verifier-reliability.md) (before the 8.5 agent) · [test-report-template.md](test-report-template.md) (the execution-record shape).
 
