@@ -137,4 +137,4 @@ Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.j
 
 The bundled **PreToolUse hook** (`finalize-gate.sh`) reads this file and blocks `git merge`/`git push`/`gh pr merge` until `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` pass (plus `GAP-OK` when `surfaces` is set, `LEARNED-OK` when `knowledge` is set, and the journal gate) — whatever the agent does. Every path declared in the run-state must exist on disk. (Merging via PR/CI instead? Point the hook's matcher at that action — see the hook comment.)
 
-**Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and hand over to a fresh session per SKILL.md → *Context hygiene*.
+**Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and go straight on to step 8 ([phase-2-run.md](phase-2-run.md)) in the same turn — no stop, no instructions to the user (SKILL.md → *Context hygiene*).
