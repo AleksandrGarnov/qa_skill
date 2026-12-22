@@ -22,12 +22,13 @@ Runs a git branch through a full pre-merge QA cycle and produces a fail-closed v
 - **Read the task's discussion before analysing it.** Before forming bug theories or designing checks, read the **Jira comments + PR review comments** — the dev's rationale and reviewers' findings often confirm/refute a theory before a run is spent. Applies to ad-hoc work too, not only step 1.
 - **Don't read secrets.** Never read `.env`/secret files; if a step needs a variable, ask the user.
 
-## Subagent economy (every subagent this skill spawns: 4.5, 6.5, 8, 8.5, 9, branch-review passes)
+## Subagent economy (every subagent this skill spawns: 1–2, 4.5, 6.5, 8, 8.5, 9, branch-review passes)
 
 A subagent with no budget re-reads the repo, explores past the first answer, and returns a transcript instead of a result. Real runs show budgets written only in the prompt get ignored (a 25-call re-run took 66 turns, an executor 136), every spawn ran on the most expensive model, and each started at ~40k tokens of inherited tool schemas. So the budget, model and tool set live in **agent definitions shipped with the plugin**, where Claude Code enforces them:
 
 | Step | Agent (`subagent_type`) | Model | Turn cap | Tools |
 |---|---|---|---|---|
+| 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 40 | inherited (ticket MCP, gh, staging) |
 | 4.5 adversarial | `qa-skill:qa-adversary` | session model | 40 | Bash, Read, Grep, Glob, Write |
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
 | 8 execution batch (any manifest > 8 items or > 1 journey) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
@@ -51,7 +52,7 @@ Every turn re-sends the whole session, so cost grows with *turns × context*, no
 - **One task per session.** A different task key (or branch) is never started in a session that ran another — finish the current one first.
 - **Checkpoint at:** (a) the step-7 freeze; (b) every verdict (step 9); (c) any long wait (dev fix, provider callback, access request).
 - **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on) and make sure `## Left on stand` is current — so the run survives a context compaction or a new session. Then **carry on in the same turn**: (a) → step 8; (b) → the next round, or the end of the run. Only (c) ends the turn, with one line saying what the run waits on; when the user next writes (or the run is started again), continue from the journal. No instructions to the user at any checkpoint.
-- **Heavy phases start fresh in an agent.** Step 9 (report + gates + verdict) runs in `qa-skill:qa-reporter`, which reads the bundle from zero; step 8 runs in `qa-skill:qa-executor` batches for any manifest above 8 items or one journey. The main session keeps only their short replies.
+- **Heavy phases start fresh in an agent.** Steps 1–2 (reading the task and the code) run in `qa-skill:qa-recon`; the main session plans from its brief. Step 9 (report + gates + verdict) runs in `qa-skill:qa-reporter`, which reads the bundle from zero; step 8 runs in `qa-skill:qa-executor` batches for any manifest above 8 items or one journey. The main session keeps only their short replies.
 - **Raw output goes to the bundle, not into the session.** Any command whose output can be long (API calls, log/DB queries, page dumps) runs through `capture.sh` — the full output is saved as an artifact and registered in `artifacts.json`, only the lines you need are printed; cite it in `report.json` by `artifactRef`, quote the proving line as `rawQuote`:
   ```bash
   "${CLAUDE_PLUGIN_ROOT}/scripts/capture.sh" "$bundle_dir" api-R1-7 --kind api --grep '"status"|"balance"' -- bash -c 'curl -s … '
