@@ -138,9 +138,10 @@ bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
 "${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "$ARGUMENTS" > "$surfaces_txt"
 
 state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"
+knowledge="<test-docs-path>/qa-knowledge.md"; [ -f "$knowledge" ] || knowledge=""   # declare the learned-risk gate only when the knowledge base exists
 mkdir -p "$(dirname "$state")"
 printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
-  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "<test-docs-path>/qa-knowledge.md" "$journal_md" \
+  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "$knowledge" "$journal_md" \
   > "$state"
 ```
 Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both.
