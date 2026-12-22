@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.1] - 2026-12-22
+
+### Fixed
+- `run-cost.sh` printed a verdict object (`{"value": …, "label": …, "reason": …}`) from `report.json` whole
+  into the ledger row; it now keeps the label. Found on LM-11823.
+- **One review pass per role.** On PAY-1664 and PAY-1725 the code role ran twice — the user's
+  `/code-review` in a `general-purpose` agent and a `qa-diff-reviewer` code pass next to it (~$1.3 extra on
+  PAY-1664). The skill that runs a role is that role's pass; a skill that spawns its own agents runs in
+  `general-purpose`, others in `qa-diff-reviewer`.
+
 ## [2.75.0] - 2026-12-22
 
 ### Changed (token cost — items and review prep out of the main session)

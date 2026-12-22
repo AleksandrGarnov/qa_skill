@@ -181,7 +181,10 @@ def record(o, pos):
     run = f"{state.get('runId', '?')} · {state.get('currentRound', '?')}"
     verdict = "—"
     try:
-        verdict = json.load(open(os.path.join(bundle, "report.json"), encoding="utf-8")).get("verdict") or "—"
+        v = json.load(open(os.path.join(bundle, "report.json"), encoding="utf-8")).get("verdict") or "—"
+        # report.json may carry the verdict as an object ({value, label, reason, …}) — keep one short label
+        verdict = (v.get("label") or v.get("value") or "—") if isinstance(v, dict) else str(v)
+        verdict = verdict.replace("|", "/").strip()
     except (OSError, ValueError):
         pass
     ledger = o["ledger"]
