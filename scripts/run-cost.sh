@@ -115,7 +115,7 @@ def own_session(text, task_dir, task):
     invoked without a task (a resume) — if its own tool calls touched the task's runs dir. A bare mention is
     not enough: Claude Code logs file edits made by OTHER sessions in the same working tree into this one."""
     key = re.compile(r"(?<![a-z0-9])" + re.escape(task.lower()) + r"(?![0-9])")
-    named, touched = [], False
+    named, touched, starts = [], False, []
     for line in text.splitlines():
         try:
             d = json.loads(line)
@@ -126,13 +126,15 @@ def own_session(text, task_dir, task):
             m = re.search(r"<command-args>(.*?)</command-args>", content, re.S)
             if m and m.group(1).strip():
                 named.append(m.group(1).lower())
+                if key.search(m.group(1).lower()) and d.get("timestamp"):
+                    starts.append(parse_ts(d["timestamp"]))
         elif d.get("type") == "assistant" and isinstance(content, list):
             for b in content:
                 if b.get("type") == "tool_use" and task_dir in json.dumps(b.get("input"), ensure_ascii=False):
                     touched = True
     if named:
-        return any(key.search(a) for a in named)
-    return touched
+        return any(key.search(a) for a in named), starts
+    return touched, starts
 
 def session_files(projects_root, project_dir, task_dir, task):
     escaped = re.sub(r"[^A-Za-z0-9]", "-", project_dir) if project_dir else ""
@@ -143,9 +145,23 @@ def session_files(projects_root, project_dir, task_dir, task):
         for main in glob.glob(os.path.join(d, "*.jsonl")):
             with open(main, "rb") as f:
                 raw = f.read()
-            if task_b not in raw.lower() or not own_session(raw.decode("utf-8", "replace"), task_dir, task):
+            if task_b not in raw.lower():
                 continue
-            yield main, sorted(glob.glob(os.path.join(main[:-6], "subagents", "*.jsonl")))
+            mine, starts = own_session(raw.decode("utf-8", "replace"), task_dir, task)
+            if mine:
+                yield main, sorted(glob.glob(os.path.join(main[:-6], "subagents", "*.jsonl"))), starts
+
+def run_start(bundle, starts):
+    """No previous row for the task: start at the invocation that began THIS run — the latest
+    test-iteration call naming the task made before the run's bundle was created — not at the task's first
+    ever session (a re-test's first row would otherwise carry every earlier round)."""
+    try:
+        st = os.stat(bundle)
+        born = dt.datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_mtime), dt.timezone.utc)
+    except OSError:
+        return None
+    before = [s for s in starts if s <= born + dt.timedelta(minutes=5)]
+    return max(before) - dt.timedelta(seconds=1) if before else None
 
 def fmt_m(n):
     return f"{n / 1e6:.1f}M" if n >= 1e5 else f"{n / 1e3:.0f}k"
@@ -174,8 +190,12 @@ def record(o, pos):
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
     root = o.get("projects-root") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
 
+    found = list(session_files(root, project_dir, task_dir, task))
+    if since is None:
+        since = run_start(bundle, [s for _, _, starts in found for s in starts])
+
     main_calls, sub_calls, sessions = [], [], 0
-    for main, subs in session_files(root, project_dir, task_dir, task):
+    for main, subs, _ in found:
         got = usage_in(main, since, until)
         sessions += 1 if got else 0
         main_calls += got
