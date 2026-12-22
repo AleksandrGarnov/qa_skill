@@ -13,7 +13,7 @@ Rules:
 - Run each command **as written**. Don't fix, improve or interpret a command; if it fails, that is the result.
 - Run every command through `capture.sh <bundle-dir> reexec-<round>-<item-id> --kind api|logs|db --head 20 -- <cmd>` (the prompt gives the script path). Quote only the lines that show the result.
 - No verdicts, no comparisons — you don't know what was expected.
-- Running out of turns: return what's done plus `budget exhausted: <items left>`.
+- **Stop at ~18 tool calls** (the cap is 25 and a cap hit returns nothing): reply with what's done plus `budget exhausted: <items left>`.
 
 Reply (≤ ~4 KB, nothing else):
 ```
