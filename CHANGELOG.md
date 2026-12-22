@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.70.0] - 2026-12-22
+
+### Changed (token cost — the task and the code are studied in an agent)
+- **New agent `qa-recon`** (`agents/qa-recon.md`, turn cap 40): steps 1–2 and the fact-gathering of
+  phase 1 — ticket/AC/discussion, PR comments, prior tests, the diff and its surfaces, the code paths
+  from each entry point to the change (`file:line`), blast radius, learned checks, the project's own QA
+  docs and the staging state. It creates the bundle, writes the full brief to `<bundle>/recon.md` and
+  returns a condensed one (≤ ~8 KB).
+- The main session plans from the brief: it doesn't re-read the ticket, the comments, the project's QA
+  docs or whole source files, and opens code only at the `file:line` ranges the brief cites.
+- Why: on a real run (2.69.0) phase 1 was the costliest part of the run — 63 main-session calls, context up
+  to 270k before the checklist, $5.42 of the $9.45 the main session cost; and everything read there rode
+  along in every call of phases 2 and 3.
+
+### Changed (production: read-only with a grant)
+- Production is no longer off-limits for reads. When the user grants read-only prod access in the run
+  request, the run and its agents may read prod (read-only queries/GETs with filters and `LIMIT`) to
+  observe real data. Writes, test data and state-changing actions on prod stay forbidden, grant or not.
+- The grant is logged in the journal as `prod-read: granted — <user's words>` and passed in every subagent
+  spawn prompt. `qa-executor`, `qa-reexecutor`, `qa-reporter` and `qa-adversary` read prod only with that
+  line; the adversary still attacks staging only. Before, the agents stopped at any prod target, so prod
+  reads fell back to the main session and grew its context.
+
+### Fixed
+- `run-cost.sh` charged a task for parallel sessions on other tasks in the same working tree. Claude Code
+  logs file edits made by other sessions into each transcript, so a bare mention of the task's runs dir
+  wasn't proof. A session now counts for a task only if its `test-iteration` invocation names the task, or,
+  when invoked without one (a resume), if its own tool calls touched the task's runs dir. Found on
+  a real run: its row included 58 calls of the a real run session running alongside.
+
 ## [2.69.0] - 2026-12-22
 
 ### Added (personal cost ledger)
