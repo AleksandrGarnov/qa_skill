@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.69.0] - 2026-12-22
+
+### Added (personal cost ledger)
+- **`scripts/run-cost.sh`** — after every verdict the main session records what the iteration cost: the
+  API usage of the task's sessions and all their subagents since the task's previous row, priced at API
+  list prices, with API calls, peak main-session context and tokens. One row per iteration in
+  `~/.qa-skill/cost-ledger.md` (`$QA_COST_LEDGER` to move it); `run-cost.sh list` prints it. Covered by
+  `scripts/tests/run-cost.test.sh`.
+
+### Removed
+- The `## Run cost` section of the QA report. Cost is for the operator: it no longer goes into the report,
+  and so not into the ticket comment or the PR either.
+
 ## [2.68.0] - 2026-12-22
 
 ### Changed (token cost — step 8 runs in executor batches by default)
