@@ -28,20 +28,50 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 # changed surfaces as a single lowercased blob to test component keywords against
 surfblob="$(tr 'A-Z' 'a-z' < "$surf")"
 
-# KB rows: component \t risk  (data rows only)
-awk -F'|' '/^\|[[:space:]]*[0-9]+[[:space:]]*\|/ {
-  c=$3; r=$4; gsub(/^[[:space:]]+|[[:space:]]+$/,"",c); gsub(/^[[:space:]]+|[[:space:]]+$/,"",r)
-  if (c!="") print c "\t" r
-}' "$kb" > "$tmp/kb"
-[ -s "$tmp/kb" ] || { echo "LEARNED-OK: knowledge base has no rows"; exit 0; }
-
-# in-play components = KB components whose keyword appears in the changed surfaces
-: > "$tmp/inplay"
-while IFS=$'\t' read -r comp risk; do
-  [ -n "$comp" ] || continue
-  key="$(printf '%s' "$comp" | tr 'A-Z' 'a-z')"
-  if printf '%s' "$surfblob" | grep -qF "$key"; then printf '%s\t%s\n' "$comp" "$risk" >> "$tmp/inplay"; fi
-done < "$tmp/kb"
+# KB rows -> in-play components. A row is in play when one of its "Code paths" patterns (comma-separated,
+# each a case-insensitive regex) matches a changed surface; a row without that column/cell falls back to its component name appearing
+# in the surfaces. The name alone rarely matches a path ("withdrawal cascade" vs PaymentRouter.php), which
+# left this gate silent on every real run until the paths column existed.
+python3 - "$kb" "$surf" > "$tmp/inplay" <<'PY'
+import re, sys
+kb, surf = sys.argv[1], sys.argv[2]
+surfaces = open(surf, encoding="utf-8", errors="replace").read().lower()
+lines = open(kb, encoding="utf-8").read().splitlines()
+pcol = None
+for l in lines:
+    if l.startswith("|") and "component" in l.lower():
+        cells = [c.strip().lower() for c in l.strip().strip("|").split("|")]
+        pcol = next((i for i, c in enumerate(cells) if "path" in c), None)
+        break
+for l in lines:
+    if not re.match(r"^\|\s*\d+\s*\|", l):
+        continue
+    cells = [c.strip() for c in l.strip().strip("|").split("|")]
+    if len(cells) < 3 or not cells[1]:
+        continue
+    comp, risk = cells[1], cells[2]
+    rx = cells[pcol] if pcol is not None and pcol < len(cells) else ""
+    pats = [x.strip() for x in rx.split(",") if x.strip()]
+    if pats:
+        hit, bad = False, None
+        for pat in pats:
+            try:
+                hit = hit or re.search(pat, surfaces, re.I) is not None
+            except re.error:
+                bad = pat
+        if bad:
+            print(f"BADRX\t{comp}\t{bad}")
+            continue
+    else:
+        hit = comp.lower() in surfaces
+    if hit:
+        print(f"{comp}\t{risk}")
+PY
+if grep -q '^BADRX' "$tmp/inplay"; then
+  grep '^BADRX' "$tmp/inplay" | while IFS=$'\t' read -r _ comp rx; do echo "FAIL: knowledge row '$comp' has an invalid Code paths regex: $rx"; done
+  echo "---"; echo "knowledge base has invalid regex(es) — fix qa-knowledge.md"; exit 1
+fi
+[ -f "$tmp/inplay" ] || : > "$tmp/inplay"
 
 if [ ! -s "$tmp/inplay" ]; then
   echo "LEARNED-OK: no changed surface matches a known-risk component"
@@ -77,7 +107,7 @@ na_re='n/?a|not applicable|does ?n.t (touch|apply)|out of scope|no longer'
 cut -f1 "$tmp/inplay" | sort -u | while IFS= read -r comp; do
   [ -n "$comp" ] || continue
   key="$(printf '%s' "$comp" | tr 'A-Z' 'a-z')"
-  row="$(awk -F'\t' -v k="$key" 'tolower($1) ~ k {print; exit}' "$tmp/addressed")"
+  row="$(K="$key" awk -F'\t' 'index(tolower($1), ENVIRON["K"]) {print; exit}' "$tmp/addressed")"
   if [ -z "$row" ]; then
     echo "MISS	$comp"; continue
   fi

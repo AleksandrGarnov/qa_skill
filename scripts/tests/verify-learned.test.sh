@@ -81,6 +81,26 @@ assert_eq "risk in play + no Learned-risks section -> exit 1" "1" "$(rc "$tmp/ma
 assert_eq "risk in play + empty addressing cell -> exit 1" "1" "$(rc "$tmp/man_empty.md" "$tmp/kb.md" "$tmp/surf_hit.txt")"
 assert_eq "risk in play + reasoned N/A -> exit 0" "0" "$(rc "$tmp/man_na.md" "$tmp/kb.md" "$tmp/surf_hit.txt")"
 assert_eq "no KB file yet -> exit 0" "0" "$(rc "$tmp/man_nosect.md" "$tmp/nope_kb.md" "$tmp/surf_hit.txt")"
+
+# --- Code paths column: a human-named component is tied to files by its regex ---
+cat > "$tmp/kb_paths.md" <<'MD'
+| # | Component / area | Recurring risk (category) | Required technique / check | Freq | Learned from | Code paths |
+|---|------------------|---------------------------|----------------------------|------|--------------|------------|
+| 1 | Withdrawal cascade | double payout | state-transition | 30 | a real run | PaymentRouter, Routing |
+MD
+printf '%s\n' 'app/Services/Routing/PaymentRouter.php::class PaymentRouter' > "$tmp/surf_cascade.txt"
+cat > "$tmp/man_cascade.md" <<'MD'
+# M
+## Learned risks
+| # | Component | Recurring risk | Addressed by |
+|---|-----------|----------------|--------------|
+| 1 | Withdrawal cascade | double payout | items 12, 14 (state-transition matrix) |
+MD
+assert_eq "paths regex puts the component in play; no section -> exit 1" "1" "$(rc "$tmp/man_nosect.md" "$tmp/kb_paths.md" "$tmp/surf_cascade.txt")"
+assert_eq "paths regex in play + addressed -> exit 0" "0" "$(rc "$tmp/man_cascade.md" "$tmp/kb_paths.md" "$tmp/surf_cascade.txt")"
+assert_eq "paths regex not matching the change -> exit 0" "0" "$(rc "$tmp/man_nosect.md" "$tmp/kb_paths.md" "$tmp/surf_miss.txt")"
+sed 's/PaymentRouter, Routing/Cascade(Switcher/' "$tmp/kb_paths.md" > "$tmp/kb_badrx.md"
+assert_eq "invalid paths regex -> exit 1" "1" "$(rc "$tmp/man_cascade.md" "$tmp/kb_badrx.md" "$tmp/surf_cascade.txt")"
 assert_eq "missing manifest -> exit 1" "1" "$(rc "$tmp/nope.md" "$tmp/kb.md" "$tmp/surf_hit.txt")"
 
 echo "---"; echo "passed: $pass, failed: $fail"
