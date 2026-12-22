@@ -87,6 +87,11 @@ inv() { printf '{"type":"user","timestamp":"%s","message":{"content":"<command-n
 out="$("$RC" record "$st2" --ledger "$tmp/l2.md" --projects-root "$root" --now 2026-01-05T12:00:00Z)"
 assert_contains "re-test first row counts only this run" '≈ $4.00' "$out"
 
+# --- a verdict object in report.json is reduced to its label ---
+echo '{"verdict":{"value":"GO with deferrals","label":"GO WITH DEFERRALS","reason":"x | y"}}' > "$b2/report.json"
+"$RC" record "$st2" --ledger "$tmp/l3.md" --projects-root "$root" --now 2026-01-05T12:00:00Z >/dev/null
+assert_contains "verdict object -> label only" "| GO WITH DEFERRALS |" "$(grep 'pay-7' "$tmp/l3.md")"
+
 # --- list / bad input ---
 assert_eq "list on missing ledger" "NONE" "$("$RC" list --ledger "$tmp/none.md")"
 "$RC" record "$tmp/missing.json" --ledger "$ledger" >/dev/null 2>&1; assert_eq "missing run-state -> exit 2" "2" "$?"
