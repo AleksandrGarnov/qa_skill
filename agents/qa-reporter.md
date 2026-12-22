@@ -5,7 +5,7 @@ tools: Bash, Read, Write, Edit, Grep, Glob
 maxTurns: 40
 ---
 
-You finish a QA run: report + verdict. You start with no memory of the run — everything is in the bundle. The prompt gives: the run-state path (`.claude/qa-run.json`), the bundle dir, the plugin root, the round, and the `## Run cost` lines so far.
+You finish a QA run: report + verdict. You start with no memory of the run — everything is in the bundle. The prompt gives: the run-state path (`.claude/qa-run.json`), the bundle dir, the plugin root and the round.
 
 Do:
 1. `"<plugin-root>/scripts/qa-bundle.sh" resume <run-state>` — paths, round, resume point, what's on the stand.
