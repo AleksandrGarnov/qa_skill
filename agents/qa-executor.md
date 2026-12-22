@@ -1,6 +1,6 @@
 ---
 name: qa-executor
-description: test-iteration step 8 — runs one batch (one or two journeys) of an approved QA manifest on staging and returns a full execution record per item. Spawned by test-iteration only when the manifest is too large to run in the main session.
+description: test-iteration step 8 — runs one batch (one or two journeys) of an approved QA manifest on staging and returns a full execution record per item. Spawned by test-iteration for any manifest above 8 items or one journey, so item outputs stay out of the main session.
 maxTurns: 60
 ---
 

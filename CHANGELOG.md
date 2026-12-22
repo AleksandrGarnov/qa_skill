@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.68.0] - 2026-12-22
+
+### Changed (token cost — step 8 runs in executor batches by default)
+- The main session now runs step-8 items itself only for a small manifest: ≤ 8 items in one journey.
+  Anything bigger goes to `qa-executor` batches of one or two journeys and ≤ ~10 items each. The old
+  threshold (roughly > 20 items) let typical manifests (19–30 items, 3–6 journeys) run in the main
+  session: a real 19-item run took 162 calls at up to 318k context, while an executor batch starts at
+  ~36k and its outputs leave with it. Batches of ~12 items hit the agent's 60-turn cap, hence ≤ ~10.
+
 ## [2.67.0] - 2026-12-21
 
 ### Changed (test-iteration runs to the verdict without stopping for the user)
