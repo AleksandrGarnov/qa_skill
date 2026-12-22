@@ -10,6 +10,9 @@ Reviews the changes on `$ARGUMENTS` (branch, optional base) and returns deduplic
 
 ## 1. Get the diff (deterministic)
 
+**Called from `test-iteration` with a recon brief:** take the diff, changed files, signals (1.5) and history (1.7) from the brief and start at step 2 — re-gathering them in the calling session is the cost the brief exists to avoid.
+
+
 Run the bundled script — do not hand-roll git commands or guess the base:
 
 ```bash

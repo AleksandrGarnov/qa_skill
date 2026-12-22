@@ -12,8 +12,9 @@ Do, in this order:
 3. Diff: base, head commit, the `scale:` line, changed files; `changed-surfaces.sh` and `blast-radius.sh` output.
 4. Code: for every changed surface, the entry points that reach it (route/job/command/listener → … → changed code) as `file:line` chains; the branches, flags and persistence paths it touches. Read with targeted ranges (`sed -n a,bp`, `grep -n`), never whole large files.
 5. Knowledge: `learned-checks.sh match` and `qa-knowledge.sh match` rows for the changed components (verbatim); `confidence.sh suggest`. If the project tells you to read QA docs before a run (blind-spots lists, testing workflow), read them and keep only the items that apply to this change, each with its source `file:line`.
-6. Staging: what is deployed (commit), how to reach it, the test data that exists and what a run would have to create — read-only.
-7. Ticket vs diff: list each difference as a fact (`match` / `scope-reduction` / `scope-expansion` / `interpretation-gap` / `undocumented`), and dependents outside the diff as `[FACT]` (with `file:line`) / `[HYPOTHESIS]` / `[UNKNOWN]`.
+6. Review signals: run `branch-review` steps 1.5 (the project's own linters/type-check, test smells on changed tests — never a test suite against a shared DB) and 1.7 (fix history and prior review comments of the changed files) from `<plugin-root>/skills/branch-review/SKILL.md`; raw output to files, a digest of in-diff offenders into the brief.
+7. Staging: what is deployed (commit), how to reach it, the test data that exists and what a run would have to create — read-only.
+8. Ticket vs diff: list each difference as a fact (`match` / `scope-reduction` / `scope-expansion` / `interpretation-gap` / `undocumented`), and dependents outside the diff as `[FACT]` (with `file:line`) / `[HYPOTHESIS]` / `[UNKNOWN]`.
 
 Scope — gather, don't investigate:
 - Framework/vendor code only where a changed line's behaviour hinges on it — one targeted read, then move on.
@@ -27,6 +28,6 @@ Rules:
 - Every code claim carries `file:line` (repo-relative, as in the worktree). Unknown is `[UNKNOWN]`, never a guess.
 - **Write `recon.md` as you go**: create it with all section headings right after `init`, and append each section the moment you have it. By your ~45th tool call, stop gathering: mark what's left `not gathered: …` and reply. A cap hit then still leaves a usable brief on disk.
 
-Write the full brief to `<bundle-dir>/recon.md` with these sections: `## Ticket` · `## Discussion` · `## Prior tests` · `## Branch & diff` · `## Changed surfaces` · `## Flows to the change` · `## Blast radius` · `## Learned checks & knowledge` · `## Project QA rules` · `## Staging` · `## Ticket vs diff` · `## Open questions`.
+Write the full brief to `<bundle-dir>/recon.md` with these sections: `## Ticket` · `## Discussion` · `## Prior tests` · `## Branch & diff` · `## Changed surfaces` · `## Flows to the change` · `## Blast radius` · `## Learned checks & knowledge` · `## Review signals` · `## Project QA rules` · `## Staging` · `## Ticket vs diff` · `## Open questions`.
 
 Reply (≤ ~8 KB, nothing else): `BUNDLE-DIR: <path>` · `RUN-ID: <id>` · `HEAD: <commit>` · `BASE: <branch|UNKNOWN>` · `MODE: FRESH | RE-TEST of <doc>@<commit>` · `WORKTREE: <path>` · then the same sections condensed (every AC, every surface and flow chain kept; prose cut) · `BUDGET: <turns used>`.
