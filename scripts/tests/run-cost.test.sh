@@ -59,6 +59,9 @@ assert_contains "row carries run, round and verdict" "| pay-1-r1 · R1 | GO |" "
 assert_contains "row carries peak main context" "| 1.0M |" "$row"
 assert_contains "ledger has header" "# QA cost ledger (personal)" "$(cat "$ledger")"
 
+assert_contains "row carries the iteration duration (10:00 -> 12:00)" "| 2h00m |" "$row"
+assert_contains "summary shows the duration" "· 2h00m ·" "$out"
+
 # --- second iteration counts only what came after the previous row ---
 line m3 2026-01-02T09:00:00Z claude-opus-5-5 500000 0 0 >> "$pdir/s1.jsonl"
 out="$("$RC" record "$state" --ledger "$ledger" --projects-root "$root" --now 2026-01-02T10:00:00Z)"

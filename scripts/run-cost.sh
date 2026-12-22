@@ -32,9 +32,10 @@ HEADER = """# QA cost ledger (personal)
 > One row per QA iteration: what the main session and its subagents spent since the previous row for the
 > same task. $ = Anthropic API list prices (API-equivalent on a subscription). Written by `run-cost.sh record`;
 > not part of any report. "Peak ctx" is the largest main-session context — the number that drives cost.
+> "Duration" is wall-clock from the iteration's first API call to the row (the time budget: light ≤ 15 min, normal ≤ 30, complex ≤ 40).
 
-| Date | Task | Run · round | Verdict | API calls main / sub | Peak ctx | Tokens main / sub | ≈ $ | Until |
-|------|------|-------------|---------|----------------------|----------|-------------------|-----|-------|
+| Date | Task | Run · round | Verdict | API calls main / sub | Peak ctx | Tokens main / sub | ≈ $ | Until | Duration |
+|------|------|-------------|---------|----------------------|----------|-------------------|-----|-------|----------|
 """
 
 def die(msg, code=2):
@@ -91,7 +92,7 @@ def usage_in(path, since, until):
             t = parse_ts(ts)
             if (since and t <= since) or t > until:
                 continue
-            calls[m.get("id") or ts] = (m["usage"], m["model"])
+            calls[m.get("id") or ts] = (m["usage"], m["model"], t)
     return list(calls.values())
 
 def ctx(u):
@@ -106,7 +107,7 @@ def last_until(ledger, task):
     last = None
     for row in open(ledger, encoding="utf-8"):
         cells = [c.strip() for c in row.strip().strip("|").split("|")]
-        if len(cells) == 9 and cells[1] == task and re.match(r"\d{4}-\d\d-\d\dT", cells[8]):
+        if len(cells) >= 9 and cells[1] == task and re.match(r"\d{4}-\d\d-\d\dT", cells[8]):
             last = parse_ts(cells[8])
     return last
 
@@ -208,18 +209,21 @@ def record(o, pos):
         die(f"NO-USAGE: no transcript activity for {task} since {since or 'the start'}", 1)
 
     dollars, unpriced = 0.0, set()
-    for u, m in main_calls + sub_calls:
+    for u, m, _ in main_calls + sub_calls:
         c = cost(u, m)
         if c is None:
             unpriced.add(m)
         else:
             dollars += c
-    peak = max((ctx(u) for u, _ in main_calls), default=0)
-    tok_main = sum(total(u) for u, _ in main_calls)
-    tok_sub = sum(total(u) for u, _ in sub_calls)
+    peak = max((ctx(u) for u, _, _ in main_calls), default=0)
+    tok_main = sum(total(u) for u, _, _ in main_calls)
+    tok_sub = sum(total(u) for u, _, _ in sub_calls)
+    first = min(c[2] for c in main_calls + sub_calls)
+    mins = int((until - first).total_seconds() // 60)
+    dur = f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{mins}m"
     usd = f"{dollars:.2f}" + ("*" if unpriced else "")
     row = (f"| {until.date()} | {task} | {run} | {verdict} | {len(main_calls)} / {len(sub_calls)} | {fmt_m(peak)} "
-           f"| {fmt_m(tok_main)} / {fmt_m(tok_sub)} | {usd} | {until.strftime('%Y-%m-%dT%H:%M:%SZ')} |\n")
+           f"| {fmt_m(tok_main)} / {fmt_m(tok_sub)} | {usd} | {until.strftime('%Y-%m-%dT%H:%M:%SZ')} | {dur} |\n")
 
     os.makedirs(os.path.dirname(os.path.abspath(ledger)), exist_ok=True)
     new = not os.path.exists(ledger)
@@ -228,7 +232,7 @@ def record(o, pos):
             f.write(HEADER)
         f.write(row)
     note = f" (unpriced models: {', '.join(sorted(unpriced))})" if unpriced else ""
-    print(f"COST: {task} {run} ≈ ${usd} · calls {len(main_calls)}/{len(sub_calls)} · peak ctx {fmt_m(peak)} "
+    print(f"COST: {task} {run} ≈ ${usd} · {dur} · calls {len(main_calls)}/{len(sub_calls)} · peak ctx {fmt_m(peak)} "
           f"· sessions {sessions}{note} -> {ledger}")
 
 cmd, args = sys.argv[1], sys.argv[2:]
