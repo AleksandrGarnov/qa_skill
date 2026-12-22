@@ -127,5 +127,32 @@ assert_eq "resume with no journal declared exits 1" "1" "$?"
 bash "$QB" resume >/dev/null 2>&1
 assert_eq "resume without args exits 2" "2" "$?"
 
+# --- state-path / runs: one run-state per task ---
+assert_eq "state-path slugs the task" "/p/.claude/qa-runs/pay-1748.json" "$(bash "$QB" state-path /p/ PAY-1748)"
+proj="$tmp/proj"; mkdir -p "$proj/.claude/qa-runs"
+assert_eq "runs on an empty project -> RUNS-NONE" "RUNS-NONE" "$(bash "$QB" runs "$proj")"
+printf '{"runId":"pay-1-r1","branch":"develop","currentRound":"R1","status":"approved"}' > "$proj/.claude/qa-runs/pay-1.json"
+printf '{"runId":"pay-2-r2","branch":"develop","currentRound":"R2","status":"verdict"}' > "$proj/.claude/qa-run.json"
+runs_out="$(bash "$QB" runs "$proj")"
+case "$runs_out" in *"pay-1-r1 · branch develop · round R1 · status approved"*"pay-2-r2"*) echo "ok   - runs lists per-task and legacy run-states"; pass=$((pass+1));;
+  *) echo "FAIL - runs lists per-task and legacy run-states"; echo "       got: [$runs_out]"; fail=$((fail+1));; esac
+
+assert_eq "state-path: a legacy run of THIS task keeps its file" "$proj/.claude/qa-run.json" "$(bash "$QB" state-path "$proj" PAY-2)"
+assert_eq "state-path: a legacy run of ANOTHER task is not taken" "$proj/.claude/qa-runs/pay-3.json" "$(bash "$QB" state-path "$proj" PAY-3)"
+
+# --- worktree: a private detached checkout per task, reused and moved, then removed ---
+repo="$tmp/repo"; git init -q "$repo"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
+c1="$(git -C "$repo" rev-parse HEAD)"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m two
+c2="$(git -C "$repo" rev-parse HEAD)"
+wt_out="$(QA_WORKTREES="$tmp/wts" bash "$QB" worktree "$repo" PAY-1 "$c1")"
+wt="${wt_out#WORKTREE: }"
+assert_eq "worktree checks out the task commit" "$c1" "$(git -C "$wt" rev-parse HEAD)"
+QA_WORKTREES="$tmp/wts" bash "$QB" worktree "$repo" PAY-1 "$c2" >/dev/null
+assert_eq "worktree is reused and moved to a new commit" "$c2" "$(git -C "$wt" rev-parse HEAD)"
+assert_eq "main working copy untouched" "$c2" "$(git -C "$repo" rev-parse HEAD)"
+QA_WORKTREES="$tmp/wts" bash "$QB" worktree-remove "$repo" PAY-1 >/dev/null
+[ -d "$wt" ] && r=present || r=gone
+assert_eq "worktree-remove deletes it" "gone" "$r"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

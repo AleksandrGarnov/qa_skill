@@ -17,7 +17,8 @@
 # REPORT-OK + COVERAGE-OK and, when JSON sidecars are present, SIDECARS-OK (md/json item IDs agree) +
 # EVIDENCE-OK.
 #
-# Run-state file (written by the skill): $CLAUDE_PROJECT_DIR/.claude/qa-run.json (override: $QA_RUN_STATE)
+# Run-state files (written by the skill), one per task: $CLAUDE_PROJECT_DIR/.claude/qa-runs/<task>.json;
+# the legacy single $CLAUDE_PROJECT_DIR/.claude/qa-run.json still counts. $QA_RUN_STATE pins one file.
 # Legacy minimum:
 #   { "manifest": "<abs path>", "report": "<abs path>", "branch": "<name>" }
 # Richer sidecar-aware shape (backward-compatible):
@@ -55,97 +56,117 @@ git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:spac
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
 printf '%s' "$cmd" | grep -qE "$git_push_merge|$gh_pr_merge" || exit 0
 
-# --- locate the QA run-state ---
+# --- locate the QA run-states ---
+# One run-state per task: $proj/.claude/qa-runs/<task>.json, so several QA runs (one per session) can
+# share a working copy. The legacy single file $proj/.claude/qa-run.json still counts. $QA_RUN_STATE
+# pins exactly one file. Each run is checked on its own; any run that guards the command's branch and
+# isn't green blocks.
 proj="${CLAUDE_PROJECT_DIR:-${cwd:-$PWD}}"
-state="${QA_RUN_STATE:-$proj/.claude/qa-run.json}"
+states=()
+if [ -n "${QA_RUN_STATE:-}" ]; then
+  [ -f "$QA_RUN_STATE" ] && states+=("$QA_RUN_STATE")
+else
+  [ -f "$proj/.claude/qa-run.json" ] && states+=("$proj/.claude/qa-run.json")
+  for s in "$proj"/.claude/qa-runs/*.json; do [ -f "$s" ] && states+=("$s"); done
+fi
 
 # No QA run in progress -> this hook is a QA gate, not a general merge policy. Allow.
-[ -f "$state" ] || exit 0
+[ "${#states[@]}" -gt 0 ] || exit 0
 
-manifest="$(jq -r '.manifestMd // .manifest // empty' "$state" 2>/dev/null || true)"
-report="$(jq -r '.reportMd // .report // empty' "$state" 2>/dev/null || true)"
-manifest_json="$(jq -r '.manifestJson // empty' "$state" 2>/dev/null || true)"
-report_json="$(jq -r '.reportJson // empty' "$state" 2>/dev/null || true)"
-surfaces="$(jq -r '.surfaces // empty' "$state" 2>/dev/null || true)"
-knowledge="$(jq -r '.knowledge // empty' "$state" 2>/dev/null || true)"
-journal="$(jq -r '.journal // empty' "$state" 2>/dev/null || true)"
-schema_version="$(jq -r '.schemaVersion // empty' "$state" 2>/dev/null || true)"
-state_branch="$(jq -r '.branch // empty' "$state" 2>/dev/null || true)"
+check_state() {
+  local state="$1"
+  manifest="$(jq -r '.manifestMd // .manifest // empty' "$state" 2>/dev/null || true)"
+  report="$(jq -r '.reportMd // .report // empty' "$state" 2>/dev/null || true)"
+  manifest_json="$(jq -r '.manifestJson // empty' "$state" 2>/dev/null || true)"
+  report_json="$(jq -r '.reportJson // empty' "$state" 2>/dev/null || true)"
+  surfaces="$(jq -r '.surfaces // empty' "$state" 2>/dev/null || true)"
+  knowledge="$(jq -r '.knowledge // empty' "$state" 2>/dev/null || true)"
+  journal="$(jq -r '.journal // empty' "$state" 2>/dev/null || true)"
+  schema_version="$(jq -r '.schemaVersion // empty' "$state" 2>/dev/null || true)"
+  state_branch="$(jq -r '.branch // empty' "$state" 2>/dev/null || true)"
 
-# --- scope the gate to the QA run's OWN branch ---
-# This gate guards ONE branch's QA run (state.branch). A push/merge operating on a DIFFERENT branch in
-# the same working copy is not this run's concern — blocking it is a false positive. Resolve the branch
-# the command operates on and, ONLY when we're confident it's a different branch, allow. We never relax
-# when the command could touch the QA branch (its HEAD is the QA branch, or the QA branch is named in
-# the command) — so this strictly removes false blocks without opening a bypass. A legacy state with no
-# `branch`, or an undeterminable current branch, leaves behaviour unchanged (enforce).
-repo_dir="${cwd:-$PWD}"
-case "$cmd" in
-  *" -C "*) repo_dir="$(printf '%s' "$cmd" | sed -E 's/.*[[:space:]]-C[[:space:]]+([^[:space:]]+).*/\1/')";;
-esac
-if printf '%s' "$cmd" | grep -qE "$gh_pr_merge"; then
-  pr_num="$(printf '%s' "$cmd" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+#?([0-9]+).*/\1/')"
-  cur_branch="$( (cd "$repo_dir" 2>/dev/null && gh pr view "$pr_num" --json headRefName -q .headRefName) 2>/dev/null || true)"
-else
-  cur_branch="$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-fi
-if [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
-   && ! printf '%s' "$cmd" | grep -qF "$state_branch"; then
-  exit 0   # operating on a different branch than this QA run — not our concern
-fi
+  # --- scope the gate to the QA run's OWN branch ---
+  # This gate guards ONE branch's QA run (state.branch). A push/merge operating on a DIFFERENT branch in
+  # the same working copy is not this run's concern — blocking it is a false positive. Resolve the branch
+  # the command operates on and, ONLY when we're confident it's a different branch, allow. We never relax
+  # when the command could touch the QA branch (its HEAD is the QA branch, or the QA branch is named in
+  # the command) — so this strictly removes false blocks without opening a bypass. A legacy state with no
+  # `branch`, or an undeterminable current branch, leaves behaviour unchanged (enforce).
+  repo_dir="${cwd:-$PWD}"
+  case "$cmd" in
+    *" -C "*) repo_dir="$(printf '%s' "$cmd" | sed -E 's/.*[[:space:]]-C[[:space:]]+([^[:space:]]+).*/\1/')";;
+  esac
+  if printf '%s' "$cmd" | grep -qE "$gh_pr_merge"; then
+    pr_num="$(printf '%s' "$cmd" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+#?([0-9]+).*/\1/')"
+    cur_branch="$( (cd "$repo_dir" 2>/dev/null && gh pr view "$pr_num" --json headRefName -q .headRefName) 2>/dev/null || true)"
+  else
+    cur_branch="$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  fi
+  if [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
+     && ! printf '%s' "$cmd" | grep -qF "$state_branch"; then
+    exit 0   # operating on a different branch than this QA run — not our concern
+  fi
 
-block() { echo "⛔ MERGE BLOCKED by QA gate: $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
+  block() { echo "⛔ MERGE BLOCKED by QA gate: $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
 
-[ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"
-[ -n "$report" ] && [ -f "$report" ] || block "QA run on branch '${state_branch:-?}' has no test report yet (you are on '${cur_branch:-?}') — finish it, or clear $state if that run was abandoned"
+  [ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"
+  [ -n "$report" ] && [ -f "$report" ] || block "QA run on branch '${state_branch:-?}' has no test report yet (you are on '${cur_branch:-?}') — finish it, or clear $state if that run was abandoned"
 
-# A SIDECAR-AWARE run-state (schemaVersion set, or any sidecar path declared) MUST carry both JSON
-# sidecars + the artifacts index and pass EVIDENCE-OK. Keying "run the evidence gate" on BOTH
-# sidecars being non-empty let an empty reportJson silently opt out of the evidence gate mid-run —
-# and the agent writes this file. So once a structured run is started, an absent/empty sidecar is a
-# BLOCK, not a skip. A legacy {manifest,report,branch} state has none of these and legitimately skips.
-sidecar_aware=0
-if [ -n "$schema_version" ] || [ -n "$manifest_json" ] || [ -n "$report_json" ]; then
-  sidecar_aware=1
-fi
+  # A SIDECAR-AWARE run-state (schemaVersion set, or any sidecar path declared) MUST carry both JSON
+  # sidecars + the artifacts index and pass EVIDENCE-OK. Keying "run the evidence gate" on BOTH
+  # sidecars being non-empty let an empty reportJson silently opt out of the evidence gate mid-run —
+  # and the agent writes this file. So once a structured run is started, an absent/empty sidecar is a
+  # BLOCK, not a skip. A legacy {manifest,report,branch} state has none of these and legitimately skips.
+  sidecar_aware=0
+  if [ -n "$schema_version" ] || [ -n "$manifest_json" ] || [ -n "$report_json" ]; then
+    sidecar_aware=1
+  fi
 
-# --- run the gates; any red blocks the merge ---
-fails=""
-"$here/verify-context.sh"  "$manifest"             >/dev/null 2>&1 || fails="$fails CONTEXT"
-"$here/verify-report.sh"   "$report"               >/dev/null 2>&1 || fails="$fails REPORT"
-"$here/verify-coverage.sh" "$manifest" "$report"  >/dev/null 2>&1 || fails="$fails COVERAGE"
-# Test-Gap gate — only when the run-state froze a surfaces list (backward-compatible: a legacy run
-# without `.surfaces` skips GAP, exactly like the sidecar gates). When present, every changed
-# behaviour-surface must map to a covering item or a reasoned N/A, or the merge is blocked.
-if [ -n "$surfaces" ] && [ -f "$surfaces" ]; then
-  "$here/verify-gap.sh" "$manifest" "$surfaces" >/dev/null 2>&1 || fails="$fails GAP"
-fi
-# Learned-risk gate — only when the run-state points at a knowledge base AND a surfaces list exist
-# (backward-compatible: absent either one skips LEARNED). A changed component with a known recurring
-# risk must be addressed in the manifest's ## Learned risks section.
-if [ -n "$knowledge" ] && [ -f "$knowledge" ] && [ -n "$surfaces" ] && [ -f "$surfaces" ]; then
-  "$here/verify-learned.sh" "$manifest" "$knowledge" "$surfaces" >/dev/null 2>&1 || fails="$fails LEARNED"
-fi
-# Run-journal gate — only when the run-state declares a journal (legacy runs skip). Once declared,
-# a missing file BLOCKS rather than skips: the agent writes this state, so "file gone" can't be an opt-out.
-if [ -n "$journal" ]; then
-  [ -f "$journal" ] || block "run-state declares a journal but $journal is missing — restore it (resume point + stand data) before merging"
-  "$here/verify-journal.sh" "$journal" >/dev/null 2>&1 || fails="$fails JOURNAL"
-fi
-if [ "$sidecar_aware" -eq 1 ]; then
-  [ -n "$manifest_json" ] && [ -f "$manifest_json" ] || block "sidecar-aware QA run but manifestJson is empty/missing on disk — regenerate the bundle (the evidence gate can't be skipped once a structured run is started)"
-  [ -n "$report_json" ] && [ -f "$report_json" ] || block "sidecar-aware QA run but reportJson is empty/missing on disk — regenerate the bundle (the evidence gate can't be skipped once a structured run is started)"
-  artifacts_json="$(jq -r '.artifactsIndexJson // empty' "$state" 2>/dev/null || true)"
-  [ -n "$artifacts_json" ] && [ -f "$artifacts_json" ] || block "artifactsIndexJson is required for a sidecar-aware run — regenerate the bundle before merging"
-  # md-only gates and the json-only evidence gate read different files — cross-check they agree first,
-  # so neither can pass on a picture the other doesn't share (out-of-sync item IDs across md/json).
-  "$here/verify-sidecars.sh" "$manifest" "$manifest_json" "$report" "$report_json" >/dev/null 2>&1 || fails="$fails SIDECARS"
-  "$here/verify-evidence.sh" "$manifest_json" "$report_json" "$artifacts_json" >/dev/null 2>&1 || fails="$fails EVIDENCE"
-fi
+  # --- run the gates; any red blocks the merge ---
+  fails=""
+  "$here/verify-context.sh"  "$manifest"             >/dev/null 2>&1 || fails="$fails CONTEXT"
+  "$here/verify-report.sh"   "$report"               >/dev/null 2>&1 || fails="$fails REPORT"
+  "$here/verify-coverage.sh" "$manifest" "$report"  >/dev/null 2>&1 || fails="$fails COVERAGE"
+  # Test-Gap gate — only when the run-state froze a surfaces list (backward-compatible: a legacy run
+  # without `.surfaces` skips GAP, exactly like the sidecar gates). When present, every changed
+  # behaviour-surface must map to a covering item or a reasoned N/A, or the merge is blocked.
+  if [ -n "$surfaces" ] && [ -f "$surfaces" ]; then
+    "$here/verify-gap.sh" "$manifest" "$surfaces" >/dev/null 2>&1 || fails="$fails GAP"
+  fi
+  # Learned-risk gate — only when the run-state points at a knowledge base AND a surfaces list exist
+  # (backward-compatible: absent either one skips LEARNED). A changed component with a known recurring
+  # risk must be addressed in the manifest's ## Learned risks section.
+  if [ -n "$knowledge" ] && [ -f "$knowledge" ] && [ -n "$surfaces" ] && [ -f "$surfaces" ]; then
+    "$here/verify-learned.sh" "$manifest" "$knowledge" "$surfaces" >/dev/null 2>&1 || fails="$fails LEARNED"
+  fi
+  # Run-journal gate — only when the run-state declares a journal (legacy runs skip). Once declared,
+  # a missing file BLOCKS rather than skips: the agent writes this state, so "file gone" can't be an opt-out.
+  if [ -n "$journal" ]; then
+    [ -f "$journal" ] || block "run-state declares a journal but $journal is missing — restore it (resume point + stand data) before merging"
+    "$here/verify-journal.sh" "$journal" >/dev/null 2>&1 || fails="$fails JOURNAL"
+  fi
+  if [ "$sidecar_aware" -eq 1 ]; then
+    [ -n "$manifest_json" ] && [ -f "$manifest_json" ] || block "sidecar-aware QA run but manifestJson is empty/missing on disk — regenerate the bundle (the evidence gate can't be skipped once a structured run is started)"
+    [ -n "$report_json" ] && [ -f "$report_json" ] || block "sidecar-aware QA run but reportJson is empty/missing on disk — regenerate the bundle (the evidence gate can't be skipped once a structured run is started)"
+    artifacts_json="$(jq -r '.artifactsIndexJson // empty' "$state" 2>/dev/null || true)"
+    [ -n "$artifacts_json" ] && [ -f "$artifacts_json" ] || block "artifactsIndexJson is required for a sidecar-aware run — regenerate the bundle before merging"
+    # md-only gates and the json-only evidence gate read different files — cross-check they agree first,
+    # so neither can pass on a picture the other doesn't share (out-of-sync item IDs across md/json).
+    "$here/verify-sidecars.sh" "$manifest" "$manifest_json" "$report" "$report_json" >/dev/null 2>&1 || fails="$fails SIDECARS"
+    "$here/verify-evidence.sh" "$manifest_json" "$report_json" "$artifacts_json" >/dev/null 2>&1 || fails="$fails EVIDENCE"
+  fi
 
-if [ -n "$fails" ]; then
-  block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, or invalid structured evidence). Fix and re-verify before merging."
-fi
+  if [ -n "$fails" ]; then
+    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, or invalid structured evidence). Fix and re-verify before merging."
+  fi
 
-echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  exit 0
+}
+
+# Each check runs in a subshell: `exit 0` there = "not this run's concern / green", `exit 2` = block.
+for s in "${states[@]}"; do
+  ( check_state "$s" )
+  [ "$?" -eq 2 ] && exit 2
+done
 exit 0

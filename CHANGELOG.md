@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.71.0] - 2026-12-22
+
+### Added (parallel QA runs in one project)
+- **One run-state per task:** `.claude/qa-runs/<task>.json` instead of a single `.claude/qa-run.json`, so
+  several runs — one per session — can work in one project. A session finds its run by the task key
+  (`qa-bundle.sh state-path`); invoked without one, `qa-bundle.sh runs` lists the runs. The legacy file
+  still counts. Before, every run read and wrote the same file: on PAY-1746 `resume` printed PAY-1747's
+  packet, and since both were on `develop`, the skill's rule called it "a continuing run".
+  A run started on an older version keeps its legacy file until it ends (`state-path` returns it when its
+  `runId` is this task's), so updating the plugin mid-run doesn't turn the run into a fresh one.
+- **Merge-gate hook checks every run:** each run-state guards its own branch; any red run that guards the
+  pushed/merged branch blocks. Covered by four new cases in `finalize-gate.test.sh`.
+- **Private worktree per task:** `qa-bundle.sh worktree <repo> <task> <commit>` makes a detached checkout
+  of the task's commit (outside the project, `$QA_WORKTREES` or `$TMPDIR/qa-worktrees`); `qa-recon` reads
+  code there, and no run may `checkout`/`switch`/`pull`/`reset`/`stash` the shared working copy (`git
+  fetch` only). `worktree-remove` cleans it up when the run ends.
+
+### Fixed (qa-recon ran out of turns without a brief)
+- On PAY-1746 `qa-recon` hit its 40-turn cap and returned nothing: one tool call per turn, Laravel/Nova
+  vendor internals, seven prod queries sizing data — investigation that belongs to the run. Now: cap 60,
+  independent reads batched in one reply, a scope rule (gather, don't investigate — data sizing and edge
+  hunting go to `## Open questions` as leads), and `recon.md` is written section by section, with a stop
+  at ~45 tool calls, so a cap hit still leaves the brief on disk.
+
 ## [2.70.0] - 2026-12-22
 
 ### Changed (token cost — the task and the code are studied in an agent)
