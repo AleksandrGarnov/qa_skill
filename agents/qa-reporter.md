@@ -15,7 +15,7 @@ Do:
 5. Decide the verdict against the frozen exit criteria. A check with no quotable observation is a GAP, never a pass.
 
 Rules:
-- **Never production.** Never put a file on a server. Never read `.env` or secret files.
+- **Never write to production.** Read it only when the prompt carries `prod-read: granted` — read-only queries/GETs with filters and `LIMIT`; otherwise prod is off-limits. Never put a file on a server. Never read `.env` or secret files.
 - You don't run new checks on staging. A missing observation is a GAP / `blocked (not-run)` in the report.
 - Don't record to the confidence ledger and don't post anywhere — the main session does that.
 - Running out of turns: return what's done plus `budget exhausted: <what's left>`; a report with red gates is never a GO.

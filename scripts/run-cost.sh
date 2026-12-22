@@ -110,16 +110,41 @@ def last_until(ledger, task):
             last = parse_ts(cells[8])
     return last
 
-def session_files(projects_root, project_dir, needle):
+def own_session(text, task_dir, task):
+    """A session counts for the task if its test-iteration invocation names the task, or — when it was
+    invoked without a task (a resume) — if its own tool calls touched the task's runs dir. A bare mention is
+    not enough: Claude Code logs file edits made by OTHER sessions in the same working tree into this one."""
+    key = re.compile(r"(?<![a-z0-9])" + re.escape(task.lower()) + r"(?![0-9])")
+    named, touched = [], False
+    for line in text.splitlines():
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        content = (d.get("message") or {}).get("content")
+        if d.get("type") == "user" and isinstance(content, str) and "test-iteration</command-name>" in content:
+            m = re.search(r"<command-args>(.*?)</command-args>", content, re.S)
+            if m and m.group(1).strip():
+                named.append(m.group(1).lower())
+        elif d.get("type") == "assistant" and isinstance(content, list):
+            for b in content:
+                if b.get("type") == "tool_use" and task_dir in json.dumps(b.get("input"), ensure_ascii=False):
+                    touched = True
+    if named:
+        return any(key.search(a) for a in named)
+    return touched
+
+def session_files(projects_root, project_dir, task_dir, task):
     escaped = re.sub(r"[^A-Za-z0-9]", "-", project_dir) if project_dir else ""
     dirs = [os.path.join(projects_root, escaped)] if escaped and os.path.isdir(os.path.join(projects_root, escaped)) \
         else sorted(glob.glob(os.path.join(projects_root, "*")))
-    needle_b = needle.encode()
+    task_b = task.lower().encode()
     for d in dirs:
         for main in glob.glob(os.path.join(d, "*.jsonl")):
             with open(main, "rb") as f:
-                if needle_b not in f.read():
-                    continue
+                raw = f.read()
+            if task_b not in raw.lower() or not own_session(raw.decode("utf-8", "replace"), task_dir, task):
+                continue
             yield main, sorted(glob.glob(os.path.join(main[:-6], "subagents", "*.jsonl")))
 
 def fmt_m(n):
@@ -150,7 +175,7 @@ def record(o, pos):
     root = o.get("projects-root") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
 
     main_calls, sub_calls, sessions = [], [], 0
-    for main, subs in session_files(root, project_dir, task_dir):
+    for main, subs in session_files(root, project_dir, task_dir, task):
         got = usage_in(main, since, until)
         sessions += 1 if got else 0
         main_calls += got
