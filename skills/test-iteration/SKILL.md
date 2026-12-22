@@ -45,6 +45,28 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 
 **Cost is the operator's, not the task's.** After every verdict the main session runs `run-cost.sh record` (phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
 
+## Time budget (light ≤ 15 min · normal ≤ 30 · complex ≤ 40)
+
+The user's limit, from invocation to verdict: **15 minutes for a light task** (≤ 8 items in one journey — the size the main session runs itself, no executor batches), **30 for a normal one**, **40 for a complex one** (> 40 items or several services). Name the tier in one line at the freeze. Real runs took 85–104 minutes when work that could run in parallel ran in a line. So:
+- **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min). The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
+- **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands; the checklist is drafted while the adversary runs.
+- **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once; each batch's blind re-run starts when the batch returns.
+- **Phase 3 ≤ 6 min:** the reporter.
+- **Parallel unless blocked.** Everything that doesn't need another step's result runs at the same time; only a real dependency makes a step wait — and it waits only for what it needs:
+
+  | Step | Waits for | Runs alongside |
+  |---|---|---|
+  | recon (1–2), research (3), review (4) | nothing — same turn | each other |
+  | adversary (4.5) | the brief's AC + staging | checklist drafting |
+  | checklist draft (5–6) | the brief | the adversary; its attacks are folded in when they land |
+  | completeness review (6.5) | the draft | — |
+  | freeze (7) | 6.5 | — |
+  | executor batches (8) | the freeze | each other (up to 4); a batch changing shared settings waits for the others |
+  | blind re-run (8.5) of a batch | that batch | the remaining batches |
+  | reporter (9) | all batches + their re-runs | — |
+- Waiting on something serial that could have run in parallel is a budget leak — fix the order, not the scope: every item still runs. When the manifest is too big for the budget even in parallel (a re-test round of 150+ items), say the expected duration in one line at the freeze, so the user knows before it starts.
+- The cost ledger records each run's duration (`run-cost.sh`), so the budget is checked against data.
+
 ## Context hygiene (one task per session; the run never stops for the user; raw output in the bundle)
 
 Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The user hands over the task once; the skill carries it to the verdict on its own. It never asks the user to run a command (`/clear` or a re-invocation) — the model can't run `/clear`, so such a stop only stalls the run. Fresh context comes from agents instead:

@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.77.0] - 2026-12-22
+
+### Changed (time budget: light ≤ 15 min · normal ≤ 30 · complex ≤ 40)
+- **A time budget per run**, from invocation to verdict: 15 minutes for a light task (≤ 8 items in one
+  journey), 30 for a normal one, 40 for a complex one (> 40 items or several services). The tier is named
+  at the freeze; a manifest too big for its budget even in parallel announces its expected duration.
+- **Parallel unless blocked:** a dependency map in `SKILL.md` says which step waits for what. Recon,
+  research and review start in the same turn (the review no longer waits for the brief — on real runs that
+  wait added 7–9 minutes; reviewers gather the diff and signals inside their own agents, so recon no longer
+  collects review signals); the adversary starts when the brief lands, in parallel with checklist drafting.
+- **Executor batches** are sized for ~10 minutes (about 6–8 items) and run up to 4 at once by default;
+  each batch's blind re-run (8.5) starts as soon as that batch returns. Batches run one after another were
+  what made real runs take 45–60 minutes in phase 2.
+
+### Added
+- `run-cost.sh` records each iteration's **duration** (first API call to the row) in the ledger and its
+  summary line, so the budget is checked against data.
+
 ## [2.76.2] - 2026-12-22
 
 ### Changed
