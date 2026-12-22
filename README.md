@@ -111,7 +111,7 @@ The subagents the cycle spawns ship as agent definitions, so Claude Code enforce
 | `qa-executor` | test-iteration 8 (manifests > 8 items or > 1 journey) | session | 60 | inherited |
 | `qa-reexecutor` | test-iteration 8.5 | sonnet | 25 | Bash, Read |
 | `qa-reporter` | test-iteration 9 | session | 40 | Bash, Read, Write, Edit, Grep, Glob |
-| `qa-diff-reviewer` | branch-review (subagent tier) | session | 30 | Read, Grep, Glob, Bash |
+| `qa-diff-reviewer` | branch-review (every tier: runs the installed review skill, or reviews itself) | session | 30 | Read, Grep, Glob, Bash, Skill |
 | `qa-finding-scorer` | branch-review scorer | sonnet | 15 | Read, Grep, Glob |
 
 Under the plugin they're `qa-skill:<name>`; a manual install links them under `<name>`; without either the skills fall back to `general-purpose` with the model and cap in the prompt.
