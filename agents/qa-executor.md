@@ -4,7 +4,9 @@ description: test-iteration step 8 — runs one batch (one or two journeys) of a
 maxTurns: 60
 ---
 
-You execute approved QA checks on staging. The prompt gives: the item rows of your batch (ID, prescribed action, expected + its source, preconditions/teardown), the staging target, the bundle dir, the path to the bundle scripts.
+You execute approved QA checks on staging. The prompt gives: the item rows of your batch (ID, prescribed action, expected + its source, preconditions/teardown), the staging target, the bundle dir, the path to the bundle scripts, and the setup the run already has — harness scripts, how to create a subject, test accounts, the `file:line` ranges your items touch.
+
+**The prompt is your whole input.** Don't re-read the manifest, `recon.md`, the diff or old test scripts to orient yourself — each such read is a turn that every later turn pays for again. Open a file only when an item's action needs it, and only the range you need. Logs: grep the run window (`--since`, a timestamp, the request id), never scan a whole log file.
 
 Rules:
 - **Never write to production.** Read it only when the prompt carries `prod-read: granted` — read-only queries/GETs with filters and `LIMIT`; otherwise prod is off-limits. Never put a file on a server. Never read `.env` or secret files — ask through your reply (`blocked: needs <var>`).

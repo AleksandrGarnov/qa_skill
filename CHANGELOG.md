@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.74.0] - 2026-12-22
+
+### Changed (token cost — leaner executor batches and review passes)
+- **Executor batches get their whole input in the prompt** — item rows, harness/scripts, how to create a
+  subject, test accounts, the `file:line` ranges the items touch — and don't re-read the manifest,
+  `recon.md`, the diff or old scripts to orient themselves; logs are grepped by the run window, never
+  scanned whole. On a real run every batch spent ~8 calls re-reading before its first item, and batch A ~10
+  more digging a 2 GB `laravel.log`; executors were $7.94 of the run's $25.12.
+- **Review skills run in `qa-diff-reviewer`.** It now has the Skill tool, so `/code-review`,
+  `/security-audit` and the like run in this read-only, 30-turn agent (~20k base) instead of a
+  `general-purpose` one (~35k base). On a real run the two passes cost $1.97 that way.
+- Not changed, on purpose: the executor keeps its inherited tools. Narrowing them would save ~$0.5 a run,
+  but the project's own MCP servers (browser, DB) differ per install, and an allowlist that misses one
+  stops the agent from launching.
+
 ## [2.73.0] - 2026-12-22
 
 ### Fixed
