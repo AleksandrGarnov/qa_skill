@@ -48,13 +48,14 @@ Show the proposed `learned-checks`, `qa-knowledge` and `qa-settled` rows (and, i
 ## 5. Write
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" add <test-docs-path>/learned-checks.md "<component>" "<check>" "<why>"
-"${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh"   add <test-docs-path>/qa-knowledge.md   "<component>" "<recurring-risk>" "<required technique/check>" "<freq>" "<learned-from>"
+"${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh"   add <test-docs-path>/qa-knowledge.md   "<component>" "<recurring-risk>" "<required technique/check>" "<freq>" "<learned-from>" --paths "<pattern>, <pattern>"
 ```
+**Every `qa-knowledge` row needs `--paths`** — the component's code-path patterns (comma-separated, each a case-insensitive regex over file paths and class names: `CascadeSwitcher, AutoCascading, WithdrawalService`), taken from the files the source bugs' diffs touched. The component name is for people; the merge gate and the run's recall match **changed files** against these patterns — a row without them never fires (on lafa.fin-new the first base had none, and the gate stayed silent on every real run). Check each pattern hits real code before writing: `git ls-files | grep -Eic '<pattern>'` must be ≥ 1. Show the patterns in step 4 next to each row.
 Append approved `qa-settled` rows to `<test-docs-path>/qa-settled.md` in the table format of test-iteration's `references/settled-answers.md` (create the file with its header if absent). Optionally seed the confidence ledger from the verdict history (`confidence.sh record … go|escape`). Then show both stores (`list`) and the counts added.
 **Done when:** `learned-checks.md` + `qa-knowledge.md` hold the approved rows; report `added N checks + M risk-profiles from K documents`.
 
 ## How it feeds runs (no further action — it's automatic from here)
-- **Step 1 recall:** `test-iteration` reads `qa-knowledge.sh match <changed-components>` + the confidence streak.
+- **Step 1 recall:** `test-iteration` reads `qa-knowledge.sh match-surfaces <kb> <surfaces.txt>` (rows whose code paths the change touches) + the confidence streak.
 - **Step 5 inject:** `learned-checks.sh match` folds concrete checks in; the knowledge profiles **bias technique selection** (a component with a recurring concurrency risk → mandatory state-transition/adversarial items) and populate the manifest's `## Learned risks` section.
 - **Merge gate:** `verify-learned.sh` blocks the merge if a changed component's known recurring risk isn't addressed there.
 - **Step 12** keeps both stores growing from each new outcome; re-run `qa-learn` periodically to re-rank as the corpus grows.

@@ -140,6 +140,18 @@ case "$runs_out" in *"pay-1-r1 · branch develop · round R1 · status approved"
 assert_eq "state-path: a legacy run of THIS task keeps its file" "$proj/.claude/qa-run.json" "$(bash "$QB" state-path "$proj" PAY-2)"
 assert_eq "state-path: a legacy run of ANOTHER task is not taken" "$proj/.claude/qa-runs/pay-3.json" "$(bash "$QB" state-path "$proj" PAY-3)"
 
+
+# --- init keeps QA files out of git (local exclude, not .gitignore) ---
+gr="$tmp/gitrepo"; git init -q "$gr"
+bash "$QB" init "$gr/.claude/test-docs" PAY-9 pay-9-r1 >/dev/null
+( cd "$gr" && git check-ignore -q .claude/test-docs ) && r=ignored || r=tracked
+assert_eq "init excludes the docs dir from git" "ignored" "$r"
+mkdir -p "$gr/.claude/qa-runs"; ( cd "$gr" && git check-ignore -q .claude/qa-runs ) && r=ignored || r=tracked
+assert_eq "init excludes qa-runs from git" "ignored" "$r"
+assert_eq "no .gitignore written into the project" "no" "$([ -f "$gr/.gitignore" ] && echo yes || echo no)"
+bash "$QB" init "$gr/.claude/test-docs" PAY-9 pay-9-r1 >/dev/null
+assert_eq "exclude entries not duplicated" "1" "$(grep -c '^.claude/qa-runs/$' "$gr/.git/info/exclude")"
+
 # --- worktree: a private detached checkout per task, reused and moved, then removed ---
 repo="$tmp/repo"; git init -q "$repo"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
 c1="$(git -C "$repo" rev-parse HEAD)"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m two

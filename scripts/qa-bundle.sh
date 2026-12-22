@@ -59,6 +59,19 @@ case "$cmd" in
       exit 2
     }
     mkdir -p "$docs_dir" || exit 1
+    # QA run files stay local: never staged by a `git add -A`, never pushed. Use the repo's local exclude
+    # file (not .gitignore — that would be a change to the project itself).
+    if top="$(git -C "$docs_dir" rev-parse --show-toplevel 2>/dev/null)"; then
+      ex="$(git -C "$top" rev-parse --git-path info/exclude 2>/dev/null)"
+      case "$ex" in /*) ;; *) ex="$top/$ex";; esac
+      docs_rel="$(cd "$docs_dir" && pwd -P)"; top_real="$(cd "$top" && pwd -P)"; docs_rel="${docs_rel#"$top_real"/}"
+      mkdir -p "$(dirname "$ex")"
+      for pat in "$docs_rel/" ".claude/qa-runs/" ".claude/qa-run.json"; do
+        [ "$pat" = "/" ] && continue
+        git -C "$top" check-ignore -q "${pat%/}" 2>/dev/null && continue
+        grep -qxF "$pat" "$ex" 2>/dev/null || printf '%s\n' "$pat" >> "$ex"
+      done
+    fi
     paths="$(print_paths "$docs_dir" "$task_id" "$run_id")" || exit 1
     bundle_dir="$(printf '%s\n' "$paths" | sed -n 's/^BUNDLE-DIR: //p')"
     artifacts_json="$(printf '%s\n' "$paths" | sed -n 's/^ARTIFACTS-JSON: //p')"

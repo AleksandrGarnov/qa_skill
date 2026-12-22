@@ -41,5 +41,17 @@ mm="$($QK match "$f" wallet nova)"
 $QK add "$f" "Auth|Session" "token desync" "decision-table" 1 "x" >/dev/null
 [ "$(printf '%s\n' "$($QK list "$f")" | grep -c .)" = "3" ] && ok "pipe in value stays one row" || bad "pipe" "$($QK list "$f")"
 
+
+# --- --paths + match-surfaces ---
+k2="$tmp/kb2.md"
+bash "$QK" add "$k2" "Withdrawal cascade" "double payout" "state-transition" 30 "PAY-1664" --paths 'CascadeSwitcher, AutoCascading' >/dev/null
+bash "$QK" add "$k2" "Limits cache" "stale limit" "burst" 9 "PAY-1730" --paths 'LimitRule, LimitsCache' >/dev/null
+case "$(cat "$k2")" in *"| CascadeSwitcher, AutoCascading |"*) echo "ok   - --paths stored in the Code paths column"; pass=$((pass+1));; *) echo "FAIL - --paths stored"; fail=$((fail+1));; esac
+printf '%s\n' 'app/Services/AutoCascading/CascadeSwitcher.php' > "$tmp/s.txt"
+out="$(bash "$QK" match-surfaces "$k2" "$tmp/s.txt")"
+case "$out" in *"Withdrawal cascade"*) case "$out" in *"Limits cache"*) echo "FAIL - match-surfaces picks only matching rows"; fail=$((fail+1));; *) echo "ok   - match-surfaces picks only matching rows"; pass=$((pass+1));; esac;; *) echo "FAIL - match-surfaces finds the cascade row"; fail=$((fail+1));; esac
+printf '%s\n' 'README.md' > "$tmp/s2.txt"
+[ "$(bash "$QK" match-surfaces "$k2" "$tmp/s2.txt")" = "NONE" ] && { echo "ok   - match-surfaces -> NONE when nothing matches"; pass=$((pass+1)); } || { echo "FAIL - match-surfaces NONE"; fail=$((fail+1)); }
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
