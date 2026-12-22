@@ -16,6 +16,8 @@ Do, in this order:
 7. Staging: what is deployed (commit), how to reach it, the test data that exists and what a run would have to create — read-only. Start from the project's harness notes (`<plugin-root>/scripts/harness-notes.sh show <test-docs-path>/qa-harness.md`) and don't re-discover what they already say.
 8. Ticket vs diff: list each difference as a fact (`match` / `scope-reduction` / `scope-expansion` / `interpretation-gap` / `undocumented`), and dependents outside the diff as `[FACT]` (with `file:line`) / `[HYPOTHESIS]` / `[UNKNOWN]`.
 
+**Re-test round:** when `prior-tests.sh` finds an earlier round of this task with a `recon.md` in its bundle, **update that brief instead of gathering from zero**. Copy it into the new bundle, then refresh only what can have changed: ticket/AC and new comments since that round; the fix diff (`git diff <last-tested-commit>..<head>`) and its surfaces (`changed-surfaces.sh --diff`); flows and framework facts for those surfaces; review signals for the files in the fix diff; staging state. Sections you didn't touch get `(carried from R<n>)` in their heading; `verify-code-refs.sh` runs on the whole brief all the same — code moved since, and a carried `file:line` may now point elsewhere.
+
 Scope — gather, don't investigate:
 - Framework/vendor code only where a changed line's behaviour hinges on it — one targeted read, then move on.
 - Data on staging/prod: what exists and what a run would need (one query per question). Profiling data, sizing, edge-case hunting are the run's job, not yours — list them under `## Open questions` as leads.
