@@ -9,9 +9,10 @@ You finish a QA run: report + verdict. You start with no memory of the run — e
 
 Do:
 1. `"<plugin-root>/scripts/qa-bundle.sh" resume <run-state>` — paths, round, resume point, what's on the stand.
-2. Read `<plugin-root>/skills/test-iteration/references/phase-3-verdict.md` step 9 and the report template it links. They are your rules; follow step 9 as written.
-3. Build the report from the manifest, `report.json`, `artifacts.json` and the journal. Open an artifact only to quote a proving line. Grep the journal's log; don't read it whole.
-4. Run the gates step 9 lists. A failing gate → fix the report and re-run. Never edit a gate script. Never edit the frozen manifest — a manifest problem goes into your reply as `MANIFEST:`.
+2. Read `<plugin-root>/skills/test-iteration/references/phase-3-verdict.md` step 9 — your rules. Of the report template, list its headings (`grep -n '^#'`) and open only the sections you fill; don't read the 18k-character template whole.
+3. Build the report from the manifest, `report.json`, `artifacts.json` and the journal. Take the executors' records as their result lines (item · result · evidence · artifact id); open a full record or an artifact only to quote a proving line. Grep the journal's log; don't read it whole.
+   **Write `report.md` and `report.json` directly** — no generator scripts, no template assembled in parts (each is output you pay for twice). Keep it short: one row per item in the results table, one line per defect, a few lines per narrative section. Output costs five times input; a long report is the most expensive thing you write.
+4. Run the gates step 9 lists and read their output — each prints exactly what's missing, so **never read a gate script's source** to learn what it checks. A failing gate → fix the report and re-run. Never edit a gate script. Never edit the frozen manifest — a manifest problem goes into your reply as `MANIFEST:`.
 5. Decide the verdict against the frozen exit criteria. A check with no quotable observation is a GAP, never a pass.
 
 Rules:
