@@ -137,6 +137,9 @@ runs_out="$(bash "$QB" runs "$proj")"
 case "$runs_out" in *"pay-1-r1 · branch develop · round R1 · status approved"*"pay-2-r2"*) echo "ok   - runs lists per-task and legacy run-states"; pass=$((pass+1));;
   *) echo "FAIL - runs lists per-task and legacy run-states"; echo "       got: [$runs_out]"; fail=$((fail+1));; esac
 
+assert_eq "state-path: a legacy run of THIS task keeps its file" "$proj/.claude/qa-run.json" "$(bash "$QB" state-path "$proj" PAY-2)"
+assert_eq "state-path: a legacy run of ANOTHER task is not taken" "$proj/.claude/qa-runs/pay-3.json" "$(bash "$QB" state-path "$proj" PAY-3)"
+
 # --- worktree: a private detached checkout per task, reused and moved, then removed ---
 repo="$tmp/repo"; git init -q "$repo"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
 c1="$(git -C "$repo" rev-parse HEAD)"; git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m two

@@ -12,6 +12,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`qa-bundle.sh state-path`); invoked without one, `qa-bundle.sh runs` lists the runs. The legacy file
   still counts. Before, every run read and wrote the same file: on a real run `resume` printed a real run
   packet, and since both were on `develop`, the skill's rule called it "a continuing run".
+  A run started on an older version keeps its legacy file until it ends (`state-path` returns it when its
+  `runId` is this task's), so updating the plugin mid-run doesn't turn the run into a fresh one.
 - **Merge-gate hook checks every run:** each run-state guards its own branch; any red run that guards the
   pushed/merged branch blocks. Covered by four new cases in `finalize-gate.test.sh`.
 - **Private worktree per task:** `qa-bundle.sh worktree <repo> <task> <commit>` makes a detached checkout
