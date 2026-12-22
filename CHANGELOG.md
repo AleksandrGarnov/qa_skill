@@ -19,6 +19,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   code there, and no run may `checkout`/`switch`/`pull`/`reset`/`stash` the shared working copy (`git
   fetch` only). `worktree-remove` cleans it up when the run ends.
 
+### Fixed (qa-recon ran out of turns without a brief)
+- On a real run `qa-recon` hit its 40-turn cap and returned nothing: one tool call per turn, Laravel/Nova
+  vendor internals, seven prod queries sizing data — investigation that belongs to the run. Now: cap 60,
+  independent reads batched in one reply, a scope rule (gather, don't investigate — data sizing and edge
+  hunting go to `## Open questions` as leads), and `recon.md` is written section by section, with a stop
+  at ~45 tool calls, so a cap hit still leaves the brief on disk.
+
 ## [2.70.0] - 2026-12-22
 
 ### Changed (token cost — the task and the code are studied in an agent)

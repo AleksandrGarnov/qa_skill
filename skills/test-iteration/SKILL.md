@@ -28,7 +28,7 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 
 | Step | Agent (`subagent_type`) | Model | Turn cap | Tools |
 |---|---|---|---|---|
-| 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 40 | inherited (ticket MCP, gh, staging) |
+| 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 60 | inherited (ticket MCP, gh, staging) |
 | 4.5 adversarial | `qa-skill:qa-adversary` | session model | 40 | Bash, Read, Grep, Glob, Write |
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
 | 8 execution batch (any manifest > 8 items or > 1 journey) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
