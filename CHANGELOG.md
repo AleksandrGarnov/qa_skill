@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.0] - 2026-12-22
+
+### Changed (token cost — items and review prep out of the main session)
+- **The main session runs no item once batches are in use.** On PAY-1728 it ran ~25 calls of items itself
+  (unit-suite runs, a worktree autoload fix, an alert probe, SQL); every item — suites, probes, a single
+  leftover — now goes to an executor batch.
+- **Executor batches get a ready sample of every input** their items build on (a real export file, a
+  request body). On PAY-1728 the batches spent 3–8 calls each reading models and schemas to learn a
+  payload shape. An executor that still has to read code reads at most two ranges and reports
+  `prompt-gap: …`, which the next batch prompt must close.
+- **Browser sequences in one call:** executors run a known click sequence via `browser_batch`. PAY-1728
+  batch C spent 44 of its 79 calls on 2–3 UI items, one click per call.
+- **Review prep moves into `qa-recon`:** the brief now carries `## Review signals` (linters, test smells,
+  fix history, prior review comments); `branch-review` called from `test-iteration` takes the diff,
+  signals and history from the brief and starts at step 2, instead of the main session gathering them.
+
+### Fixed
+- **Step 8.5 re-executes every critical-path item.** The prose said "critical-path / money-state items
+  only" and runs picked a sample, while the evidence gate checks every `criticalPath` item — PAY-1730 had
+  20 critical passes with no blind re-run, so the gate stayed red.
+
 ## [2.74.1] - 2026-12-22
 
 ### Fixed
