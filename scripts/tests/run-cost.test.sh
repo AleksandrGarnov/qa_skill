@@ -76,6 +76,17 @@ line m4 2026-01-04T09:00:00Z claude-future-9 1000 0 0 >> "$pdir/s1.jsonl"
 out="$("$RC" record "$state" --ledger "$ledger" --projects-root "$root" --now 2026-01-04T10:00:00Z)"
 assert_contains "unpriced model marked" "unpriced models: claude-future-9" "$out"
 
+
+# --- first row of a re-test starts at THIS run's invocation, not at the task's first round ---
+proj2="$tmp/proj2"; b2="$proj2/.claude/test-docs/runs/pay-7/pay-7-r2"; mkdir -p "$b2"
+st2="$tmp/st2.json"; printf '{"runId":"pay-7-r2","currentRound":"R2","bundleDir":"%s"}\n' "$b2" > "$st2"
+pd2="$root/$(printf '%s' "$proj2" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$pd2"
+inv() { printf '{"type":"user","timestamp":"%s","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>https://x/browse/PAY-7/</command-args>"}}\n' "$1"; }
+{ inv 2026-01-01T09:00:00Z; line o1 2026-01-01T10:00:00Z claude-opus-5-5 5000000 0 0; } > "$pd2/r1.jsonl"   # R1, days earlier: $20
+{ inv 2026-01-05T09:00:00Z; line o2 2026-01-05T10:00:00Z claude-opus-5-5 1000000 0 0; } > "$pd2/r2.jsonl"   # R2: $4
+out="$("$RC" record "$st2" --ledger "$tmp/l2.md" --projects-root "$root" --now 2026-01-05T12:00:00Z)"
+assert_contains "re-test first row counts only this run" '≈ $4.00' "$out"
+
 # --- list / bad input ---
 assert_eq "list on missing ledger" "NONE" "$("$RC" list --ledger "$tmp/none.md")"
 "$RC" record "$tmp/missing.json" --ledger "$ledger" >/dev/null 2>&1; assert_eq "missing run-state -> exit 2" "2" "$?"
