@@ -21,6 +21,8 @@ Pick the first available search tool. The last option works on a bare Claude Cod
 
 **Loading Exa for subagents.** Exa tools may be deferred — a subagent first calls `ToolSearch query:"select:mcp__exa__web_search_exa,mcp__exa__web_fetch_exa"`. If a custom subagent doesn't receive MCP (a known Claude Code bug), run a `general-purpose` agent and name the full tool `mcp__exa__web_search_exa` in its prompt.
 
+**External sources only.** Findings come from the web/docs (Exa, context7, WebSearch). Read the repo only to name the topics (the diff, a version in a lock file) — never framework/vendor internals: that is the reviewers' and the recon brief's job (PAY-1719's research agent read Nova's vendor code instead of searching, repeating the reviewers' work).
+
 **Scale effort.** 1-2 topics → 1 agent; 3-5 topics → one agent per topic; don't spawn multiple agents for a single topic.
 
 **Searches run in the agents, never in the calling session.** One search result is ~25 KB; run inline, four of them stay in the caller's context for every later turn of the QA run. The caller gets only the agents' findings in the output format below (≤ ~4 KB per agent). Search inline only when no agent can be spawned, and say so.
