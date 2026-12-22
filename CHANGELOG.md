@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.74.1] - 2026-12-22
+
+### Fixed
+- `run-cost.sh`: the first ledger row of a task counted the task's whole history, so a re-test's row
+  carried every earlier round — a real run showed $50.60, of which $33 was R1 from five days before.
+  With no previous row, the window now starts at the invocation that began this run (the latest
+  `test-iteration` call naming the task made before the run's bundle was created). a real run: $16.94.
+
 ## [2.74.0] - 2026-12-22
 
 ### Changed (token cost — leaner executor batches and review passes)
