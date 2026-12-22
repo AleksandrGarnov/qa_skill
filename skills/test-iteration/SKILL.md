@@ -42,7 +42,7 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 - **Raw outputs stay in the bundle** (`capture.sh`); replies quote proving lines and artifact ids, ≤ ~4 KB (executor ≤ ~6 KB).
 - A project's `CLAUDE.md` may set other caps; pass them in the prompt — the agent's `maxTurns` is the ceiling.
 
-Record one line per spawn in the report's `## Run cost` (phase · agent · model · turns · tokens, from the subagent's usage) — so a cost spike is visible and the caps can be tuned from data.
+**Cost is the operator's, not the task's.** After every verdict the main session runs `run-cost.sh record` (phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
 
 ## Context hygiene (one task per session; the run never stops for the user; raw output in the bundle)
 

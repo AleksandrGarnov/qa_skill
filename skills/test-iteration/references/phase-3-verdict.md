@@ -2,7 +2,11 @@
 
 Loaded by [SKILL.md](../SKILL.md) after step 8.5. Ends at **checkpoint (b)**; steps 11–12 run when asked or when a defect escapes.
 
-**Step 9 runs in a fresh context.** Spawn `qa-skill:qa-reporter` (SKILL.md → Subagent economy) with the run-state path, the bundle dir, the plugin root, the round and the `## Run cost` lines; it reads this file and the template itself, writes the report, runs the gates until they pass and returns the verdict. Then, in the main session: re-run the gates once (their last lines must match the reply — a mismatch means the report isn't done), update the run-state, record a clean GO to the confidence ledger for the `COMPONENTS` it lists, and go on to step 10. A reply with `budget exhausted` or a red gate is not a verdict — spawn it again on what's left.
+**Step 9 runs in a fresh context.** Spawn `qa-skill:qa-reporter` (SKILL.md → Subagent economy) with the run-state path, the bundle dir, the plugin root and the round; it reads this file and the template itself, writes the report, runs the gates until they pass and returns the verdict. Then, in the main session: re-run the gates once (their last lines must match the reply — a mismatch means the report isn't done), update the run-state, record a clean GO to the confidence ledger for the `COMPONENTS` it lists, record the iteration's cost, and go on to step 10:
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/run-cost.sh" record "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"
+```
+It sums the API usage of this task's sessions and their subagents since the previous ledger row and appends one row (date · run · verdict · calls · peak context · tokens · ≈ $) to the personal ledger (`~/.qa-skill/cost-ledger.md`, or `$QA_COST_LEDGER`). Show its `COST:` line to the user in the end-of-run message — and **only** there: cost is for the operator, never for the report, the ticket comment (step 11) or a PR. `NO-USAGE` (transcripts not found) is not an error; say so in one line and go on. A reply with `budget exhausted` or a red gate is not a verdict — spawn it again on what's left.
 
 > **Open before you start:** [test-report-template.md](test-report-template.md) · [escaped-defects.md](escaped-defects.md) (step 12 only).
 
