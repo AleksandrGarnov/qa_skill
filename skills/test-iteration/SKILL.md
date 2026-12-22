@@ -28,7 +28,7 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 
 | Step | Agent (`subagent_type`) | Model | Turn cap | Tools |
 |---|---|---|---|---|
-| 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 40 | inherited (ticket MCP, gh, staging) |
+| 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 60 | inherited (ticket MCP, gh, staging) |
 | 4.5 adversarial | `qa-skill:qa-adversary` | session model | 40 | Bash, Read, Grep, Glob, Write |
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
 | 8 execution batch (any manifest > 8 items or > 1 journey) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
@@ -62,10 +62,14 @@ Every turn re-sends the whole session, so cost grows with *turns × context*, no
 
 ## Start — which phase you're in
 
+Each task has its own run-state, so several runs — one per session — can work in one project at once. Find this task's:
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" resume "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"
+state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"   # .claude/qa-runs/<task>.json
+"${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" resume "$state"
 ```
-`RESUME-NONE` = a fresh run → phase 1, step 1. Otherwise, if the packet's branch is this branch, it's a **continuing run**: it prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. A packet for a *different* branch means another run is active — finish it first (one task per session).
+Use the task key from the invocation (a ticket URL → its key); invoked without one, list the runs (`qa-bundle.sh runs "${CLAUDE_PROJECT_DIR:-.}"`) and take the one unfinished run, or ask which task when there are several. `RESUME-NONE` = a fresh run → phase 1, step 1. Otherwise it's a **continuing run**: the packet prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. Never read or write another task's run-state.
+
+**Shared working copy.** Other sessions may be running other tasks in this checkout right now. Never `git checkout`/`switch`/`pull`/`reset`/`stash` in it — that moves the code under them. `git fetch` is fine. Read this task's code in its own detached worktree (the recon agent creates it; `qa-bundle.sh worktree <repo> <task> <commit>` prints `WORKTREE: <path>`).
 
 ## Steps — three phases, one file each
 

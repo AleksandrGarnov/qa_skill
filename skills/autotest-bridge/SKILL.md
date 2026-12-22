@@ -27,7 +27,7 @@ The app repo is read, never written.
 
 ## 1. Locate the run and the repo
 - **The run:** a test-iteration bundle (`manifest.json`, `report.json`, `artifacts.json`, `report.md`) —
-  from the argument, the active `.claude/qa-run.json`, or `qa-bundle.sh paths`. No bundle → stop: this
+  from the argument, the task's run-state (`qa-bundle.sh state-path`, legacy `.claude/qa-run.json`), or `qa-bundle.sh paths`. No bundle → stop: this
   skill automates what a run proved; it doesn't invent checks. Prefer a run whose verdict is GO; on NO-GO,
   only the passing items are candidates and the open failures wait for their fix.
 - **The acceptance repo:** `acceptance-repo:` in the project's `CLAUDE.md` (a path, or a git URL to clone).

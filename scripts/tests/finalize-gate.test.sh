@@ -316,6 +316,20 @@ assert_eq "gh pr merge (branch undeterminable) -> BLOCK (2)" "2" "$(rc_cwd "gh p
 printf '{"manifest":"%s","report":"%s"}' "$tmp/manifest.md" "$tmp/nope.md" > "$tmp/state_nobranch.json"
 assert_eq "legacy state without a branch field -> enforce (BLOCK 2)" "2" "$(rc_cwd "git push origin whatever" "$tmp/state_nobranch.json" "$repoA")"
 
+# --- parallel runs: one run-state per task under .claude/qa-runs/, each guards its own branch ---
+proj="$tmp/proj"; mkdir -p "$proj/.claude/qa-runs"
+rc_proj() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$2" | env -u QA_RUN_STATE CLAUDE_PROJECT_DIR="$proj" bash "$GATE" >/dev/null 2>&1; echo "$?"; }
+printf '{"manifest":"%s","report":"%s","branch":"feature/A"}' "$tmp/manifest.md" "$tmp/nope.md" > "$proj/.claude/qa-runs/task-a.json"
+printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_green.md" > "$proj/.claude/qa-runs/task-b.json"
+assert_eq "two runs: push the green run's branch -> allow (0)" "0" "$(rc_proj "git push origin feature/B" "$repoB")"
+assert_eq "two runs: push the red run's branch -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/A" "$repoA")"
+printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_skipreq.md" > "$proj/.claude/qa-runs/task-b2.json"
+assert_eq "two runs on one branch, one red -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B" "$repoB")"
+rm "$proj/.claude/qa-runs/task-b2.json"
+printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_skipreq.md" > "$proj/.claude/qa-run.json"
+assert_eq "legacy qa-run.json still counts next to qa-runs/ -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B" "$repoB")"
+rm "$proj/.claude/qa-run.json"
+
 rm -rf "$tmp"
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
