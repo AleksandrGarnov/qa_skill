@@ -7,7 +7,7 @@ maxTurns: 60
 You execute approved QA checks on staging. The prompt gives: the item rows of your batch (ID, prescribed action, expected + its source, preconditions/teardown), the staging target, the bundle dir, the path to the bundle scripts.
 
 Rules:
-- **Never production.** Never put a file on a server. Never read `.env` or secret files — ask through your reply (`blocked: needs <var>`).
+- **Never write to production.** Read it only when the prompt carries `prod-read: granted` — read-only queries/GETs with filters and `LIMIT`; otherwise prod is off-limits. Never put a file on a server. Never read `.env` or secret files — ask through your reply (`blocked: needs <var>`).
 - Trigger every flow through its real entry point (API as a client first; browser when the flow is UI-only). REPL/CLI/DB only for setup and reading state.
 - Every approved item is run or `blocked` after a documented real attempt. You don't decide an item is unnecessary.
 - `pass` only when the observation equals the item's expected (or its invariant held). For an `absence` item, run the control probe; for a `setup` item, read back what you created.

@@ -28,7 +28,7 @@ ledger="$tmp/ledger.md"
 # usage line: <id> <ts> <model> <input> <cache_read> <output>
 line() { printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","model":"%s","usage":{"input_tokens":%s,"cache_read_input_tokens":%s,"cache_creation_input_tokens":0,"output_tokens":%s}}}\n' "$2" "$1" "$3" "$4" "$5" "$6"; }
 {
-  printf '{"type":"user","message":{"content":"run %s"}}\n' "$bundle"
+  printf '{"type":"user","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>https://x/browse/PAY-1/ test it</command-args>"}}\n'
   line m1 2026-01-01T10:00:00Z claude-opus-5-5 1000000 0 0
   line m1 2026-01-01T10:00:00Z claude-opus-5-5 1000000 0 0       # same API call split in two lines -> counted once
   line m2 2026-01-01T11:00:00Z claude-opus-5-5 0 1000000 100000
@@ -37,11 +37,23 @@ line a1 2026-01-01T10:30:00Z claude-sonnet-5-5 1000000 0 0 > "$pdir/s1/subagents
 printf '{"type":"user","message":{"content":"another task"}}\n' > "$pdir/s2.jsonl"
 line x1 2026-01-01T10:00:00Z claude-opus-5-5 9000000 0 0 >> "$pdir/s2.jsonl"
 
+# a parallel session on another task whose transcript mentions pay-1's dir only through the shared-tree edit log
+{
+  printf '{"type":"user","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>https://x/browse/PAY-12/</command-args>"}}\n'
+  printf '{"type":"user","toolUseResult":{"bashEditDiff":{"files":[{"filePath":"%s/artifacts.json"}],"shared":true}}}\n' "$bundle"
+  line z1 2026-01-01T10:00:00Z claude-opus-5-5 7000000 0 0
+} > "$pdir/s3.jsonl"
+# a resumed session (no task in the invocation) that itself wrote into pay-1's bundle counts
+{
+  printf '{"type":"user","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args></command-args>"}}\n'
+  printf '{"type":"assistant","timestamp":"2026-01-01T11:30:00Z","message":{"id":"r1","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"%s/report.md"}}],"usage":{"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens":0}}}\n' "$bundle"
+} > "$pdir/s4.jsonl"
+
 # --- first iteration: opus 1M in ($4) + 1M cache read ($0.20) + 0.1M out ($2) + sonnet 1M in ($2) = 8.20 ---
 out="$("$RC" record "$state" --ledger "$ledger" --projects-root "$root" --now 2026-01-01T12:00:00Z)"
 assert_contains "summary line priced" '≈ $8.20' "$out"
-assert_contains "dedupes split API call, counts subagent" "calls 2/1" "$out"
-assert_contains "unrelated session ignored" "sessions 1" "$out"
+assert_contains "dedupes split API call, counts subagent, counts resumed session" "calls 3/1" "$out"
+assert_contains "other task's session ignored despite shared edit log; resumed one counted" "sessions 2" "$out"
 row="$(grep '| pay-1 |' "$ledger")"
 assert_contains "row carries run, round and verdict" "| pay-1-r1 · R1 | GO |" "$row"
 assert_contains "row carries peak main context" "| 1.0M |" "$row"
