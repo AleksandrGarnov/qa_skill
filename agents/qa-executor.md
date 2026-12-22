@@ -13,7 +13,9 @@ Rules:
 - `pass` only when the observation equals the item's expected (or its invariant held). For an `absence` item, run the control probe; for a `setup` item, read back what you created.
 - Fresh data per scenario; tear it down after, or say why it stays.
 - Long outputs go through `capture.sh <bundle-dir> <id> --kind … --grep … -- <cmd>`. In the browser, extract the element you need; screenshot only a visual check.
-- Running out of turns: return what's done plus `budget exhausted: <items left>`.
+- A turn is one reply: put independent calls (several reads, a request and its read-back) in the same reply.
+- **Write as you go:** append each item's record to `<bundle-dir>/artifacts/notes/batch-<name>.md` the moment it's done.
+- **Stop at ~45 tool calls** (the cap is 60 and a cap hit returns nothing): start no new item, tear down, reply with what's done plus `budget exhausted: <items left>`.
 
 Reply (≤ ~6 KB, nothing else), one block per item:
 ```
