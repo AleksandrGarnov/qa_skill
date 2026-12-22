@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.1] - 2026-12-22
+
+### Fixed
+- **The learned-risk gate never fired.** `verify-learned.sh` put a known risk in play only when the
+  component's *name* appeared in a changed path — "withdrawal cascade" never appears in
+  `PaymentRouter.php`. On a real project's first knowledge base it stayed silent on every real run.
+  Knowledge rows now carry **Code paths** (comma-separated patterns); the gate and the new
+  `qa-knowledge.sh match-surfaces` match changed files against them; `qa-learn` fills them and checks each
+  hits real code. Bases without the column work as before. Checked on six past runs: the gate fires where
+  the risk was learned (cascade on a real run, limits on a real run, postbacks on a real run, Nova on a real run)
+  and stays quiet on a real run.
+- **QA run files could reach GitHub.** Docs, run-states and the knowledge base were untracked but not
+  ignored — one `git add -A` away from a commit. `qa-bundle.sh init` now adds the run's docs dir,
+  `.claude/qa-runs/` and `.claude/qa-run.json` to the repo's local `.git/info/exclude` (never `.gitignore`,
+  never pushed).
+
 ## [2.76.0] - 2026-12-22
 
 From the findings of seven real runs (a real run, SHOP-11823).
