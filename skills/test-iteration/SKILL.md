@@ -29,7 +29,7 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 | Step | Agent (`subagent_type`) | Model | Turn cap | Tools |
 |---|---|---|---|---|
 | 1–2 recon (task + code study) | `qa-skill:qa-recon` | session model | 60 | inherited (ticket MCP, gh, staging) |
-| 4.5 adversarial | `qa-skill:qa-adversary` | session model | 40 | Bash, Read, Grep, Glob, Write |
+| 4.5 adversarial | `qa-skill:qa-adversary` | session model | 60 | Bash, Read, Grep, Glob, Write |
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
 | 8 execution batch (any manifest > 8 items or > 1 journey) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
 | 8.5 blind re-execution | `qa-skill:qa-reexecutor` | sonnet | 25 | Bash, Read |
@@ -49,6 +49,7 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 
 Every turn re-sends the whole session, so cost grows with *turns × context*, not with the work done. Real runs that carried two tasks and four rounds in one session averaged ~480k context per turn — most of it stale screenshots and outputs from finished phases. The user hands over the task once; the skill carries it to the verdict on its own. It never asks the user to run a command (`/clear` or a re-invocation) — the model can't run `/clear`, so such a stop only stalls the run. Fresh context comes from agents instead:
 
+- **No self-scheduled wakeups.** Don't use `ScheduleWakeup`, `CronCreate` or `/loop` to wait for your own agents — Claude Code re-invokes the session when a background agent finishes. A scheduled prompt belongs to the project, not the session: on PAY-1746 a wakeup set by the PAY-1748 session fired into PAY-1746's session and pulled it onto the other task. A prompt that names another task (`continue PAY-xxxx …`) is not yours — don't act on it; say in one line that it belongs to another session.
 - **One task per session.** A different task key (or branch) is never started in a session that ran another — finish the current one first.
 - **Checkpoint at:** (a) the step-7 freeze; (b) every verdict (step 9); (c) any long wait (dev fix, provider callback, access request).
 - **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on) and make sure `## Left on stand` is current — so the run survives a context compaction or a new session. Then **carry on in the same turn**: (a) → step 8; (b) → the next round, or the end of the run. Only (c) ends the turn, with one line saying what the run waits on; when the user next writes (or the run is started again), continue from the journal. No instructions to the user at any checkpoint.

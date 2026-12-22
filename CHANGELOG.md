@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.73.0] - 2026-12-22
+
+### Fixed
+- **A run no longer schedules its own wakeups.** On PAY-1748 the session set `ScheduleWakeup` heartbeats
+  while its agents ran; the last one fired after it ended — into the PAY-1746 session in the same project,
+  which started working on PAY-1748. Claude Code already re-invokes a session when its background agent
+  finishes, so the run must not schedule wakeups, and a prompt naming another task is ignored with a
+  one-line note.
+- **Heavy executor batches hit the 60-turn cap.** PAY-1746 batch D (performance/data/limits) took 64 calls,
+  17 of them prod queries. A performance/data-sizing/load item now counts as two toward the ≤ ~10-item
+  batch, and `qa-executor` puts independent calls in one reply.
+- **Agents stop before their cap instead of hitting it.** A cap hit returns nothing, so the main session
+  had to resume the agent (recon and batch D on PAY-1746, the adversary on PAY-1730 — 42 calls, never two
+  in one turn: asking for batched calls doesn't take). Each long agent now counts its calls and stops at
+  ~¾ of the cap (adversary/executor ~45 of 60, reporter ~30 of 40, reexecutor ~18 of 25), cleans up and
+  replies; adversary and executor write each result to the bundle as it lands. Adversary cap 40 → 60.
+
 ## [2.72.0] - 2026-12-22
 
 ### Fixed
