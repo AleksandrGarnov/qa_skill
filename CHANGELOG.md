@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.0] - 2026-12-22
+
+From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 1719, LM-11823).
+
+### Added
+- **Harness notes** (`scripts/harness-notes.sh`, test): every executor `prompt-gap:` is stored in
+  `<test-docs>/qa-harness.md`, de-duplicated; every batch prompt and the recon brief start from it. PAY-1725:
+  4 of 6 batches reported gaps (a Nova PUT needs `belongsToId`; deposits run in `main.lafa.octane`).
+- **`scripts/verify-code-refs.sh`** (test): every `path.ext:line` in the recon brief and in each batch prompt
+  must resolve in the task's worktree (bare names by search, `vendor/` from the repo). On PAY-1725's real
+  batch B2 prompt it flags the two wrong paths that cost the batch calls.
+
+### Changed
+- **Review: exactly two agents.** A review the user asks for runs as `branch-review`'s code/security pass,
+  never beside it (PAY-1664/1725/1719 paid for two code reviews of one diff; PAY-1719 review cost $5.4).
+  Reviewers get the brief's sections inline instead of the whole `recon.md`; the brief pins the framework
+  behaviour the change relies on (`vendor/…:line`) once; `qa-research` uses external sources only.
+- **Cheaper report:** `qa-reporter` reads the template by headings and records by result lines, never a
+  gate script's source, and writes `report.md`/`report.json` directly — no generator scripts (PAY-1719:
+  $2.09, half of it output).
+- **Executor batches may run in parallel** on their own fresh subjects; a batch that changes shared
+  settings (limits, flags, global or merchant/method config) runs alone.
+- **Re-test rounds prepare from the previous round:** `qa-recon` updates the earlier brief (fix diff, new
+  comments, staging), review and adversary work on the fix diff and the previous defects, batch prompts
+  start from the previous round's prompts and harness. **Every scenario still runs every round.**
+- The ticket comment opens with the verdict, exactly as in the report.
+
+### Fixed
+- The learned-risk gate is declared only when `qa-knowledge.md` exists (PAY-1719 left it `pending`).
+
 ## [2.75.1] - 2026-12-22
 
 ### Fixed
