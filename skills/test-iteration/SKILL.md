@@ -52,6 +52,18 @@ The user's limit, from invocation to verdict: **15 minutes for a light task** (�
 - **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands; the checklist is drafted while the adversary runs.
 - **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once; each batch's blind re-run starts when the batch returns.
 - **Phase 3 ≤ 6 min:** the reporter.
+- **Parallel unless blocked.** Everything that doesn't need another step's result runs at the same time; only a real dependency makes a step wait — and it waits only for what it needs:
+
+  | Step | Waits for | Runs alongside |
+  |---|---|---|
+  | recon (1–2), research (3), review (4) | nothing — same turn | each other |
+  | adversary (4.5) | the brief's AC + staging | checklist drafting |
+  | checklist draft (5–6) | the brief | the adversary; its attacks are folded in when they land |
+  | completeness review (6.5) | the draft | — |
+  | freeze (7) | 6.5 | — |
+  | executor batches (8) | the freeze | each other (up to 4); a batch changing shared settings waits for the others |
+  | blind re-run (8.5) of a batch | that batch | the remaining batches |
+  | reporter (9) | all batches + their re-runs | — |
 - Waiting on something serial that could have run in parallel is a budget leak — fix the order, not the scope: every item still runs. When the manifest is too big for the budget even in parallel (a re-test round of 150+ items), say the expected duration in one line at the freeze, so the user knows before it starts.
 - The cost ledger records each run's duration (`run-cost.sh`), so the budget is checked against data.
 
