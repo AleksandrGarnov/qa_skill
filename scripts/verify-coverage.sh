@@ -186,7 +186,7 @@ fi
 while IFS= read -r aid; do
   [ -n "$aid" ] || continue
   grep -qxF "$aid" "$tmp/accounted" || continue     # absent rows already failed above
-  st="$(awk -F'\t' -v k="$aid" '$1==k{print $2; exit}' "$tmp/results")"
+  st="$(K="$aid" awk -F'\t' '$1==ENVIRON["K"]{print $2; exit}' "$tmp/results")"   # ENVIRON: -v would unescape backslashes
   case "$st" in
     pass*|fail*|blocked*|flaky*|n/a*|na|n-a*) : ;;   # valid terminal bucket
     ""|*"not executed"*|"notexecuted")

@@ -119,6 +119,21 @@ TXT
 assert_eq "empty surfaces list -> exit 0" "0" "$(rc "$tmp/nosect.md" "$tmp/empty.txt")"
 
 # Missing files -> exit 1
+
+# a PHP namespace surface keeps its backslash (awk -v used to turn App\Models into AppModels -> false unmapped)
+printf '%s\n' 'app/Models/LimitRule.php::namespace App\Models;' > "$tmp/bs_surfaces.txt"
+cat > "$tmp/bs.md" <<'MD'
+# Checklist manifest
+## Items
+| ID | Journey | Technique | What to run | Expected | Expected source |
+|----|---------|-----------|-------------|----------|-----------------|
+| I1 | J1 | boundary | run | ok | spec |
+## Changed-surface coverage
+| Changed surface | Covered by items | Notes |
+|-----------------|------------------|-------|
+| app/Models/LimitRule.php::namespace App\Models; | I1 | |
+MD
+assert_eq "surface with a backslash (PHP namespace) maps -> exit 0" "0" "$(rc "$tmp/bs.md" "$tmp/bs_surfaces.txt")"
 assert_eq "missing manifest -> exit 1" "1" "$(rc "$tmp/nope.md" "$tmp/surfaces.txt")"
 assert_eq "missing surfaces -> exit 1" "1" "$(rc "$tmp/good.md" "$tmp/nope.txt")"
 

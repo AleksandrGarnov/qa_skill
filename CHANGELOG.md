@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.72.0] - 2026-12-22
+
+### Fixed
+- `verify-gap.sh` reported a mapped surface as unmapped when its name had a backslash — a PHP namespace
+  such as `app/Models/LimitRule.php::namespace App\Models;`. `awk -v` unescapes backslashes, so the key
+  became `AppModels` and never matched the manifest row. The key now goes through `ENVIRON`; the same
+  fix in `verify-coverage.sh`. Found on PAY-1730, where the run worked around the gate by rewriting the
+  frozen `surfaces.txt`. Regression test added.
+
+### Changed
+- **Checklist approval can be waived in the run request.** "чек-лист можно не согласовывать" (or the like)
+  is the step-7 "ok": the run logs the waiver verbatim, freezes the manifest after the 6.5 review and goes
+  on, showing the frozen manifest in one line. Without such a sentence the run still waits.
+- **Frozen inputs are never edited to pass a gate.** A gate that is itself wrong is logged as `GATE-BUG`
+  in the journal and reported to the user; the gate stays red.
+
 ## [2.71.0] - 2026-12-22
 
 ### Added (parallel QA runs in one project)
