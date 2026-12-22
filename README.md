@@ -244,7 +244,7 @@ What it does **not** do:
 
 - No hardcoded secrets, internal URLs, tickets, or credentials.
 - Never reads `.env` or secret files — if a step needs a variable, it asks you.
-- **Never tests against production.** All testing runs on staging / non-prod; the production database is off-limits — no writes, no reads, no test data. If only prod is available, it stops and tells you.
+- **Never writes to production.** All testing runs on staging / non-prod. Production is read-only and only when you grant it in the run request ("read-only access to the prod DB") — then the run and its agents may read real data, never write or change state. Without a grant, prod is off-limits; if only prod is available, it stops and tells you.
 - Does not push, merge, or modify your branch — it tests and reports; you decide.
 - `jira-context` reads Jira tickets **read-only** — it never comments on, transitions, or otherwise writes to an issue, and `jira-key.sh` only inspects git/`gh`. The **only** write `test-iteration` can make is the optional final summary comment above, and only with your explicit per-run confirmation — it never transitions issues, edits fields, or writes without asking.
 

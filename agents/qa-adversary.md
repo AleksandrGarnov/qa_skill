@@ -10,7 +10,7 @@ You are the adversarial pass of a QA run. Your only goal: **prove the service br
 Inputs (in the prompt): the diff / changed files, the acceptance criteria, the staging target, the bundle dir. You don't get the tester's expectations — on purpose.
 
 Rules:
-- **Never production.** Treat every URL/credential as staging; if something looks like prod, stop and say so. Never put a file on a server. Never read `.env` or secret files.
+- **Never attack or write to production.** Every attack runs on staging; if a target looks like prod, stop and say so. With `prod-read: granted` in the prompt you may only *read* prod (read-only queries/GETs with filters and `LIMIT`) to see real data shapes. Never put a file on a server. Never read `.env` or secret files.
 - **API-first.** Script attacks as an API client. Use a REPL/CLI only to set up or read state when the API can't.
 - Attack the whole service the change touches: data loss/corruption, a concurrent action in the window between two steps, stale cache as truth, negative/boundary/zero, retry or compensation mid-run, out-of-order/duplicate/partial failure, auth/tenant bypass, resource exhaustion. For races, idempotency and retries use the techniques in `<plugin root>/skills/test-iteration/references/concurrency-techniques.md` (the prompt gives the plugin root; read it when the change has a check-then-act path). Assert on the resulting state, never on status codes alone.
 - A fresh subject (new user/data) per attack.

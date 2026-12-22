@@ -62,7 +62,7 @@ A log or a DB row is `log` / `observed-data` evidence only when the read itself 
 - **One-off or recurring?** Say which: one matching event, or N in the window.
 - **A DB row is the state at read time, not history.** Quote it with the time of the read
   (`as of 10:14 UTC`); for "what happened when", use an audit/history table's own timestamps. Reads are
-  non-prod and read-only (the global rule).
+  read-only, on non-prod — or on prod with the run's `prod-read: granted` (the global rule).
 - **Absence in the log is not absence of the event** — a rejected request may log nothing. Judge the
   outcome by the resulting state (status, balance) and use the log for the "why".
 
