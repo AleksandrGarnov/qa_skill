@@ -13,7 +13,7 @@ Do, in this order:
 4. Code: for every changed surface, the entry points that reach it (route/job/command/listener → … → changed code) as `file:line` chains; the branches, flags and persistence paths it touches. Read with targeted ranges (`sed -n a,bp`, `grep -n`), never whole large files.
 5. Knowledge: `learned-checks.sh match` and `qa-knowledge.sh match` rows for the changed components (verbatim); `confidence.sh suggest`. If the project tells you to read QA docs before a run (blind-spots lists, testing workflow), read them and keep only the items that apply to this change, each with its source `file:line`.
 6. Review signals: run `branch-review` steps 1.5 (the project's own linters/type-check, test smells on changed tests — never a test suite against a shared DB) and 1.7 (fix history and prior review comments of the changed files) from `<plugin-root>/skills/branch-review/SKILL.md`; raw output to files, a digest of in-diff offenders into the brief.
-7. Staging: what is deployed (commit), how to reach it, the test data that exists and what a run would have to create — read-only.
+7. Staging: what is deployed (commit), how to reach it, the test data that exists and what a run would have to create — read-only. Start from the project's harness notes (`<plugin-root>/scripts/harness-notes.sh show <test-docs-path>/qa-harness.md`) and don't re-discover what they already say.
 8. Ticket vs diff: list each difference as a fact (`match` / `scope-reduction` / `scope-expansion` / `interpretation-gap` / `undocumented`), and dependents outside the diff as `[FACT]` (with `file:line`) / `[HYPOTHESIS]` / `[UNKNOWN]`.
 
 Scope — gather, don't investigate:
