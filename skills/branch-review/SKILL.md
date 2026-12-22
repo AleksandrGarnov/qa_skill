@@ -47,7 +47,7 @@ Pick the first available tool in each chain. **Discover by capability, don't ass
 - **Code review:** an installed specialized code-review skill/plugin, if any → built-in `/code-review` → **the `qa-skill:qa-diff-reviewer` agent** (read-only, 30-turn cap; `qa-diff-reviewer` on a manual install, `general-purpose` if neither exists) prompted to review the diff (always available).
 - **Security review:** an installed specialized security-audit skill/plugin, if any → built-in `/security-review` → **the same `qa-diff-reviewer` agent** in the security role, prompted to audit the diff for vulnerabilities (always available).
 
-Whatever tool runs, **record which one you used and which tier it came from** (specialized / built-in / subagent) — so a report can't imply a specialized pass ran when only the bare-install fallback did.
+**Run the skill tiers in the `qa-skill:qa-diff-reviewer` agent too** (it has the Skill tool): spawn it with the role, the diff and the skill to invoke (`/code-review`, `/security-audit`, …) instead of a `general-purpose` agent — same skill, a read-only agent that starts at ~20k instead of ~35k tokens, and the review output stays out of the calling session. Whatever tool runs, **record which one you used and which tier it came from** (specialized / built-in / subagent) — so a report can't imply a specialized pass ran when only the bare-install fallback did.
 
 **Verification bar:** flag only what affects correctness / requirements / security, each tied to `file:line`. Style nitpicks are optional — don't bloat the output. No overengineering.
 
