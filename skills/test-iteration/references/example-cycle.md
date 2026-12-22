@@ -2,14 +2,14 @@
 
 A compact, end-to-end illustration of `test-iteration` on a small change. It is **not** a template to copy verbatim — it shows the *shape* of good output: tailored scope, code-derived checks, AC traceability, an honest verdict, and a clean re-test round. Use the real templates ([checklist-manifest-template.md](checklist-manifest-template.md) — the single checklist, with [checklist-coverage.md](checklist-coverage.md) as the drafting aid — and [test-report-template.md](test-report-template.md)) for actual runs.
 
-**Scenario:** branch `feature/PAY-412-remember-card`. A "Remember card" checkbox is added to the payment form; when ticked, the masked card number is saved so the field is pre-filled next time.
+**Scenario:** branch `feature/SHOP-412-remember-card`. A "Remember card" checkbox is added to the payment form; when ticked, the masked card number is saved so the field is pre-filled next time.
 
 ---
 
 ## Step 1 — Requirement context (from `jira-context`)
 
 ```
-ticket: PAY-412  (source: branch)
+ticket: SHOP-412  (source: branch)
 type: Story
 summary: Add "Remember card" checkbox to the payment form
 priority: Medium   components: payments-web   links: —
@@ -70,7 +70,7 @@ User approves checklist + exit criteria (the locked core can't be weakened), and
 | AC | Covering items | Evidence | Status (R1) | Defects |
 |----|----------------|----------|-------------|---------|
 | AC1 | Smoke, Functional #1 | observed (rendered) | pass | — |
-| AC2 | Functional #2, Security | observed-data (localStorage line) | **fail** | PAY-412-BUG-01 |
+| AC2 | Functional #2, Security | observed-data (localStorage line) | **fail** | SHOP-412-BUG-01 |
 | AC3 | Functional #3 | observed-data (field pre-filled) | pass | — |
 | AC4 | Functional #4, logout item | observed-data (key absent after clear) | pass | — |
 
@@ -89,7 +89,7 @@ Code coverage matrix (changed-code ↔ tests) — both axes audited:
 **Open questions for PO / discrepancies:** AC says "masked card"; code persisted full PAN → resolved as a defect, not just a question.
 
 ```
-### PAY-412-BUG-01 — [Payments] Full card number stored in localStorage
+### SHOP-412-BUG-01 — [Payments] Full card number stored in localStorage
 - Severity: blocker   Priority: high
 - Fingerprint: payments · remember-card persistence · full PAN written instead of the masked value
 - Status across runs: new
@@ -108,11 +108,11 @@ Dev ships a fix; build bumped to `a1b2c3d`. Re-run only the failed item + securi
 
 | AC | Status (R2) | Defects |
 |----|-------------|---------|
-| AC2 | pass | PAY-412-BUG-01 (Fix verified in round: R2, build a1b2c3d) |
+| AC2 | pass | SHOP-412-BUG-01 (Fix verified in round: R2, build a1b2c3d) |
 
 **Verdict:** ✅ GO — all exit criteria met on build `a1b2c3d`.
 
 ## Step 11 — Close the loop (optional)
 
-With the user's "yes", post to PAY-412:
-> QA: ✅ GO on build a1b2c3d. 9/9 executed, 9 pass. PAY-412-BUG-01 (PAN in localStorage) fixed & verified R2. Full report: <link>.
+With the user's "yes", post to SHOP-412:
+> QA: ✅ GO on build a1b2c3d. 9/9 executed, 9 pass. SHOP-412-BUG-01 (PAN in localStorage) fixed & verified R2. Full report: <link>.

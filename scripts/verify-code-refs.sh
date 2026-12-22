@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks every code reference in a text — the recon brief, an executor batch prompt — against the task's
 # worktree, so a wrong path or line doesn't reach an agent that then pays to find the right one
-# (PAY-1725: a batch prompt named app/Jobs/ProcessTransaction.php and app/Services/CascadeSwitcher.php;
-# they live in app/Listeners/ and app/Services/AutoCascading/).
+# (a real run: a batch prompt named app/Jobs/SyncOrder.php and app/Services/PaymentRouter.php;
+# they live in app/Listeners/ and app/Services/Routing/).
 #
 # A reference is `<path>.<ext>:<line>` or `<path>.<ext>:<line>-<line>`. A path with a directory must
 # exist under the worktree (or, for untracked dirs such as vendor/ and node_modules/, under the repo);

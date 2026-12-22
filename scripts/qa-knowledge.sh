@@ -13,7 +13,7 @@
 #   qa-knowledge.sh match-surfaces <file> <surfaces.txt>   # rows whose Code paths pattern matches a changed surface (or NONE)
 #
 # `--paths` is the component's code-path patterns: comma-separated, each a case-insensitive regex over file
-# paths / class names (e.g. 'CascadeSwitcher, AutoCascading, WithdrawalService'); commas, not '|', since
+# paths / class names (e.g. 'PaymentRouter, Routing/, PayoutService'); commas, not '|', since
 # '|' is the table's column separator. It is what ties a human-named component ("Withdrawal
 # cascade") to the files a change touches; verify-learned.sh and match-surfaces use it. A file without the
 # column (older base) still works through the component name.

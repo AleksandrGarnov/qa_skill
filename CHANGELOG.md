@@ -4,17 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.2] - 2026-12-22
+
+### Changed
+- Examples in skills, scripts, tests and this changelog no longer name any real project, task, class,
+  host or container — they use neutral placeholders (`SHOP-…`, `PaymentRouter`, "a real run"). The
+  plugin is public; the runs it learns from aren't.
+
 ## [2.76.1] - 2026-12-22
 
 ### Fixed
 - **The learned-risk gate never fired.** `verify-learned.sh` put a known risk in play only when the
   component's *name* appeared in a changed path — "withdrawal cascade" never appears in
-  `CascadeSwitcher.php`. On lafa.fin-new's first knowledge base it stayed silent on every real run.
+  `PaymentRouter.php`. On a first real knowledge base it stayed silent on every real run.
   Knowledge rows now carry **Code paths** (comma-separated patterns); the gate and the new
   `qa-knowledge.sh match-surfaces` match changed files against them; `qa-learn` fills them and checks each
   hits real code. Bases without the column work as before. Checked on six past runs: the gate fires where
-  the risk was learned (cascade on PAY-1664, limits on PAY-1730, postbacks on PAY-1748, Nova on PAY-1719/1725)
-  and stays quiet on PAY-1728.
+  the risk was learned on the runs each risk was learned from, and stays quiet where none applies.
 - **QA run files could reach GitHub.** Docs, run-states and the knowledge base were untracked but not
   ignored — one `git add -A` away from a commit. `qa-bundle.sh init` now adds the run's docs dir,
   `.claude/qa-runs/` and `.claude/qa-run.json` to the repo's local `.git/info/exclude` (never `.gitignore`,
@@ -22,23 +28,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.76.0] - 2026-12-22
 
-From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 1719, LM-11823).
+From the findings of eight real runs.
 
 ### Added
 - **Harness notes** (`scripts/harness-notes.sh`, test): every executor `prompt-gap:` is stored in
-  `<test-docs>/qa-harness.md`, de-duplicated; every batch prompt and the recon brief start from it. PAY-1725:
-  4 of 6 batches reported gaps (a Nova PUT needs `belongsToId`; deposits run in `main.lafa.octane`).
+  `<test-docs>/qa-harness.md`, de-duplicated; every batch prompt and the recon brief start from it. a real run:
+  4 of 6 batches reported gaps (a Nova PUT needs `belongsToId`; deposits run in the main app's container).
 - **`scripts/verify-code-refs.sh`** (test): every `path.ext:line` in the recon brief and in each batch prompt
-  must resolve in the task's worktree (bare names by search, `vendor/` from the repo). On PAY-1725's real
+  must resolve in the task's worktree (bare names by search, `vendor/` from the repo). On a real run's real
   batch B2 prompt it flags the two wrong paths that cost the batch calls.
 
 ### Changed
 - **Review: exactly two agents.** A review the user asks for runs as `branch-review`'s code/security pass,
-  never beside it (PAY-1664/1725/1719 paid for two code reviews of one diff; PAY-1719 review cost $5.4).
+  never beside it (three real runs paid for two code reviews of one diff; on one, review cost $5.4).
   Reviewers get the brief's sections inline instead of the whole `recon.md`; the brief pins the framework
   behaviour the change relies on (`vendor/…:line`) once; `qa-research` uses external sources only.
 - **Cheaper report:** `qa-reporter` reads the template by headings and records by result lines, never a
-  gate script's source, and writes `report.md`/`report.json` directly — no generator scripts (PAY-1719:
+  gate script's source, and writes `report.md`/`report.json` directly — no generator scripts (a real run:
   $2.09, half of it output).
 - **Executor batches may run in parallel** on their own fresh subjects; a batch that changes shared
   settings (limits, flags, global or merchant/method config) runs alone.
@@ -48,29 +54,29 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 - The ticket comment opens with the verdict, exactly as in the report.
 
 ### Fixed
-- The learned-risk gate is declared only when `qa-knowledge.md` exists (PAY-1719 left it `pending`).
+- The learned-risk gate is declared only when `qa-knowledge.md` exists (a real run left it `pending`).
 
 ## [2.75.1] - 2026-12-22
 
 ### Fixed
 - `run-cost.sh` printed a verdict object (`{"value": …, "label": …, "reason": …}`) from `report.json` whole
-  into the ledger row; it now keeps the label. Found on LM-11823.
-- **One review pass per role.** On PAY-1664 and PAY-1725 the code role ran twice — the user's
+  into the ledger row; it now keeps the label. Found on a real run.
+- **One review pass per role.** On two real runs the code role ran twice — the user's
   `/code-review` in a `general-purpose` agent and a `qa-diff-reviewer` code pass next to it (~$1.3 extra on
-  PAY-1664). The skill that runs a role is that role's pass; a skill that spawns its own agents runs in
+  a real run). The skill that runs a role is that role's pass; a skill that spawns its own agents runs in
   `general-purpose`, others in `qa-diff-reviewer`.
 
 ## [2.75.0] - 2026-12-22
 
 ### Changed (token cost — items and review prep out of the main session)
-- **The main session runs no item once batches are in use.** On PAY-1728 it ran ~25 calls of items itself
+- **The main session runs no item once batches are in use.** On a real run it ran ~25 calls of items itself
   (unit-suite runs, a worktree autoload fix, an alert probe, SQL); every item — suites, probes, a single
   leftover — now goes to an executor batch.
 - **Executor batches get a ready sample of every input** their items build on (a real export file, a
-  request body). On PAY-1728 the batches spent 3–8 calls each reading models and schemas to learn a
+  request body). On a real run the batches spent 3–8 calls each reading models and schemas to learn a
   payload shape. An executor that still has to read code reads at most two ranges and reports
   `prompt-gap: …`, which the next batch prompt must close.
-- **Browser sequences in one call:** executors run a known click sequence via `browser_batch`. PAY-1728
+- **Browser sequences in one call:** executors run a known click sequence via `browser_batch`. a real run
   batch C spent 44 of its 79 calls on 2–3 UI items, one click per call.
 - **Review prep moves into `qa-recon`:** the brief now carries `## Review signals` (linters, test smells,
   fix history, prior review comments); `branch-review` called from `test-iteration` takes the diff,
@@ -78,16 +84,16 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 
 ### Fixed
 - **Step 8.5 re-executes every critical-path item.** The prose said "critical-path / money-state items
-  only" and runs picked a sample, while the evidence gate checks every `criticalPath` item — PAY-1730 had
+  only" and runs picked a sample, while the evidence gate checks every `criticalPath` item — a real run had
   20 critical passes with no blind re-run, so the gate stayed red.
 
 ## [2.74.1] - 2026-12-22
 
 ### Fixed
 - `run-cost.sh`: the first ledger row of a task counted the task's whole history, so a re-test's row
-  carried every earlier round — PAY-1728 R2 showed $50.60, of which $33 was R1 from five days before.
+  carried every earlier round — a real run showed $50.60, of which $33 was R1 from five days before.
   With no previous row, the window now starts at the invocation that began this run (the latest
-  `test-iteration` call naming the task made before the run's bundle was created). PAY-1728 R2: $16.94.
+  `test-iteration` call naming the task made before the run's bundle was created). a real run: $16.94.
 
 ## [2.74.0] - 2026-12-22
 
@@ -95,11 +101,11 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 - **Executor batches get their whole input in the prompt** — item rows, harness/scripts, how to create a
   subject, test accounts, the `file:line` ranges the items touch — and don't re-read the manifest,
   `recon.md`, the diff or old scripts to orient themselves; logs are grepped by the run window, never
-  scanned whole. On PAY-1746 every batch spent ~8 calls re-reading before its first item, and batch A ~10
+  scanned whole. On a real run every batch spent ~8 calls re-reading before its first item, and batch A ~10
   more digging a 2 GB `laravel.log`; executors were $7.94 of the run's $25.12.
 - **Review skills run in `qa-diff-reviewer`.** It now has the Skill tool, so `/code-review`,
   `/security-audit` and the like run in this read-only, 30-turn agent (~20k base) instead of a
-  `general-purpose` one (~35k base). On PAY-1746 the two passes cost $1.97 that way.
+  `general-purpose` one (~35k base). On a real run the two passes cost $1.97 that way.
 - Not changed, on purpose: the executor keeps its inherited tools. Narrowing them would save ~$0.5 a run,
   but the project's own MCP servers (browser, DB) differ per install, and an allowlist that misses one
   stops the agent from launching.
@@ -107,16 +113,16 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 ## [2.73.0] - 2026-12-22
 
 ### Fixed
-- **A run no longer schedules its own wakeups.** On PAY-1748 the session set `ScheduleWakeup` heartbeats
-  while its agents ran; the last one fired after it ended — into the PAY-1746 session in the same project,
-  which started working on PAY-1748. Claude Code already re-invokes a session when its background agent
+- **A run no longer schedules its own wakeups.** On a real run the session set `ScheduleWakeup` heartbeats
+  while its agents ran; the last one fired after it ended — into another task's session in the same project,
+  which started working on the first task. Claude Code already re-invokes a session when its background agent
   finishes, so the run must not schedule wakeups, and a prompt naming another task is ignored with a
   one-line note.
-- **Heavy executor batches hit the 60-turn cap.** PAY-1746 batch D (performance/data/limits) took 64 calls,
+- **Heavy executor batches hit the 60-turn cap.** a real run batch D (performance/data/limits) took 64 calls,
   17 of them prod queries. A performance/data-sizing/load item now counts as two toward the ≤ ~10-item
   batch, and `qa-executor` puts independent calls in one reply.
 - **Agents stop before their cap instead of hitting it.** A cap hit returns nothing, so the main session
-  had to resume the agent (recon and batch D on PAY-1746, the adversary on PAY-1730 — 42 calls, never two
+  had to resume the agent (recon and an executor batch on one real run, the adversary on another — 42 calls, never two
   in one turn: asking for batched calls doesn't take). Each long agent now counts its calls and stops at
   ~¾ of the cap (adversary/executor ~45 of 60, reporter ~30 of 40, reexecutor ~18 of 25), cleans up and
   replies; adversary and executor write each result to the bundle as it lands. Adversary cap 40 → 60.
@@ -127,7 +133,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 - `verify-gap.sh` reported a mapped surface as unmapped when its name had a backslash — a PHP namespace
   such as `app/Models/LimitRule.php::namespace App\Models;`. `awk -v` unescapes backslashes, so the key
   became `AppModels` and never matched the manifest row. The key now goes through `ENVIRON`; the same
-  fix in `verify-coverage.sh`. Found on PAY-1730, where the run worked around the gate by rewriting the
+  fix in `verify-coverage.sh`. Found on a real run, where the run worked around the gate by rewriting the
   frozen `surfaces.txt`. Regression test added.
 
 ### Changed
@@ -143,7 +149,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
 - **One run-state per task:** `.claude/qa-runs/<task>.json` instead of a single `.claude/qa-run.json`, so
   several runs — one per session — can work in one project. A session finds its run by the task key
   (`qa-bundle.sh state-path`); invoked without one, `qa-bundle.sh runs` lists the runs. The legacy file
-  still counts. Before, every run read and wrote the same file: on PAY-1746 `resume` printed PAY-1747's
+  still counts. Before, every run read and wrote the same file: on a real run `resume` printed another task's
   packet, and since both were on `develop`, the skill's rule called it "a continuing run".
   A run started on an older version keeps its legacy file until it ends (`state-path` returns it when its
   `runId` is this task's), so updating the plugin mid-run doesn't turn the run into a fresh one.
@@ -155,7 +161,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
   fetch` only). `worktree-remove` cleans it up when the run ends.
 
 ### Fixed (qa-recon ran out of turns without a brief)
-- On PAY-1746 `qa-recon` hit its 40-turn cap and returned nothing: one tool call per turn, Laravel/Nova
+- On a real run `qa-recon` hit its 40-turn cap and returned nothing: one tool call per turn, Laravel/Nova
   vendor internals, seven prod queries sizing data — investigation that belongs to the run. Now: cap 60,
   independent reads batched in one reply, a scope rule (gather, don't investigate — data sizing and edge
   hunting go to `## Open questions` as leads), and `recon.md` is written section by section, with a stop
@@ -171,7 +177,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
   returns a condensed one (≤ ~8 KB).
 - The main session plans from the brief: it doesn't re-read the ticket, the comments, the project's QA
   docs or whole source files, and opens code only at the `file:line` ranges the brief cites.
-- Why: on PAY-1748 (2.69.0) phase 1 was the costliest part of the run — 63 main-session calls, context up
+- Why: on a real run (2.69.0) phase 1 was the costliest part of the run — 63 main-session calls, context up
   to 270k before the checklist, $5.42 of the $9.45 the main session cost; and everything read there rode
   along in every call of phases 2 and 3.
 
@@ -189,7 +195,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
   logs file edits made by other sessions into each transcript, so a bare mention of the task's runs dir
   wasn't proof. A session now counts for a task only if its `test-iteration` invocation names the task, or,
   when invoked without one (a resume), if its own tool calls touched the task's runs dir. Found on
-  PAY-1748: its row included 58 calls of the PAY-1747 session running alongside.
+  a real run's row included 58 calls of another task's session running alongside.
 
 ## [2.69.0] - 2026-12-22
 
@@ -688,7 +694,7 @@ From the findings of seven real runs (PAY-1748, 1747, 1746, 1730, 1728, 1725, 17
   the `-C <dir>` target, or a PR's `headRefName` for `gh pr merge`) and **allows it when it can prove a
   different branch than the run's** — HEAD differs *and* the run's branch isn't named in the command. It
   never relaxes when the command could touch the QA branch, so this removes false blocks without opening
-  a bypass. (Reported incident: a QA run on `feature/LM-10506` blocked a push of `feature/LM-10462`.)
+  a bypass. (Reported incident: a QA run on `feature/<task-A>` blocked a push of `feature/<task-B>`.)
 - **Command detection hardened.** The old pattern matched only `git <push|merge>` verbatim, so
   `git -C <dir> push`, `git -c k=v push`, and `git --no-pager push` slipped through un-gated. The matcher
   now allows global git options before the subcommand (while still ignoring `merge`/`push` that appear as

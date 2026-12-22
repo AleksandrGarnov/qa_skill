@@ -220,7 +220,7 @@ assert_eq "reformatted clean GO + not-executed -> exit 1" "1" "$(rc "$tmp/go_ref
 # Localization (RU): a report following the template with Russian headings + basis line passes.
 cat > "$tmp/ru_ok.md" <<'MD'
 # Отчёт
-**Основа теста:** RE-TEST of LM-10213
+**Основа теста:** RE-TEST of SHOP-10213
 ## Результаты по чек-листу
 | # | Пункт | Как | Итог | Evidence | Раунд | Факт |
 |---|-------|-----|------|----------|-------|------|

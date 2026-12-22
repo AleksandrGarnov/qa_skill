@@ -44,12 +44,12 @@ $QK add "$f" "Auth|Session" "token desync" "decision-table" 1 "x" >/dev/null
 
 # --- --paths + match-surfaces ---
 k2="$tmp/kb2.md"
-bash "$QK" add "$k2" "Withdrawal cascade" "double payout" "state-transition" 30 "PAY-1664" --paths 'CascadeSwitcher, AutoCascading' >/dev/null
-bash "$QK" add "$k2" "Limits cache" "stale limit" "burst" 9 "PAY-1730" --paths 'LimitRule, LimitsCache' >/dev/null
-case "$(cat "$k2")" in *"| CascadeSwitcher, AutoCascading |"*) echo "ok   - --paths stored in the Code paths column"; pass=$((pass+1));; *) echo "FAIL - --paths stored"; fail=$((fail+1));; esac
-printf '%s\n' 'app/Services/AutoCascading/CascadeSwitcher.php' > "$tmp/s.txt"
+bash "$QK" add "$k2" "Payout routing" "double payout" "state-transition" 30 "SHOP-8" --paths 'PaymentRouter, Routing/' >/dev/null
+bash "$QK" add "$k2" "Limits cache" "stale limit" "burst" 9 "SHOP-9" --paths 'LimitRule, LimitsCache' >/dev/null
+case "$(cat "$k2")" in *"| PaymentRouter, Routing/ |"*) echo "ok   - --paths stored in the Code paths column"; pass=$((pass+1));; *) echo "FAIL - --paths stored"; fail=$((fail+1));; esac
+printf '%s\n' 'app/Services/Routing/PaymentRouter.php' > "$tmp/s.txt"
 out="$(bash "$QK" match-surfaces "$k2" "$tmp/s.txt")"
-case "$out" in *"Withdrawal cascade"*) case "$out" in *"Limits cache"*) echo "FAIL - match-surfaces picks only matching rows"; fail=$((fail+1));; *) echo "ok   - match-surfaces picks only matching rows"; pass=$((pass+1));; esac;; *) echo "FAIL - match-surfaces finds the cascade row"; fail=$((fail+1));; esac
+case "$out" in *"Payout routing"*) case "$out" in *"Limits cache"*) echo "FAIL - match-surfaces picks only matching rows"; fail=$((fail+1));; *) echo "ok   - match-surfaces picks only matching rows"; pass=$((pass+1));; esac;; *) echo "FAIL - match-surfaces finds the cascade row"; fail=$((fail+1));; esac
 printf '%s\n' 'README.md' > "$tmp/s2.txt"
 [ "$(bash "$QK" match-surfaces "$k2" "$tmp/s2.txt")" = "NONE" ] && { echo "ok   - match-surfaces -> NONE when nothing matches"; pass=$((pass+1)); } || { echo "FAIL - match-surfaces NONE"; fail=$((fail+1)); }
 
