@@ -22,8 +22,8 @@ guesses, or answers nobody confirmed.
 
 | Component | Question | Answer | Who | When | Source run |
 |-----------|----------|--------|-----|------|------------|
-| refunds | Is the refund cap per order or per user? | Per order. | PO (Anna) | 2026-11-12 | PAY-412 / run-02 |
-| wallet | Is amount 0 valid on deposit? | Rejected with 422; null too. | dev (Ivan) | 2026-10-03 | PAY-388 / run-01 |
+| refunds | Is the refund cap per order or per user? | Per order. | PO (Anna) | 2026-11-12 | SHOP-412 / run-02 |
+| wallet | Is amount 0 valid on deposit? | Rejected with 422; null too. | dev (Ivan) | 2026-10-03 | SHOP-388 / run-01 |
 ```
 
 ## Rules

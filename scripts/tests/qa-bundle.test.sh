@@ -128,7 +128,7 @@ bash "$QB" resume >/dev/null 2>&1
 assert_eq "resume without args exits 2" "2" "$?"
 
 # --- state-path / runs: one run-state per task ---
-assert_eq "state-path slugs the task" "/p/.claude/qa-runs/a-real-run.json" "$(bash "$QB" state-path /p/ a real run)"
+assert_eq "state-path slugs the task" "/p/.claude/qa-runs/shop-1748.json" "$(bash "$QB" state-path /p/ SHOP-1748)"
 proj="$tmp/proj"; mkdir -p "$proj/.claude/qa-runs"
 assert_eq "runs on an empty project -> RUNS-NONE" "RUNS-NONE" "$(bash "$QB" runs "$proj")"
 printf '{"runId":"pay-1-r1","branch":"develop","currentRound":"R1","status":"approved"}' > "$proj/.claude/qa-runs/pay-1.json"
