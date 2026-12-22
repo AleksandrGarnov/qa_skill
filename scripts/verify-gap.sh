@@ -68,7 +68,8 @@ na_re='n/?a|not applicable|refactor|rename|no behaviou?r|dead code|config[ -]?on
 
 while IFS= read -r s; do
   [ -n "$s" ] || continue
-  row="$(awk -F'\t' -v k="$s" '$1==k{print;exit}' "$tmp/map")"
+  # ENVIRON, not -v: awk -v unescapes backslashes, so 'App\Models' became 'AppModels' and never matched
+  row="$(K="$s" awk -F'\t' '$1==ENVIRON["K"]{print;exit}' "$tmp/map")"
   if [ -z "$row" ]; then
     fail "changed surface '$s' has no row in ## Changed-surface coverage — unmapped (a Test-Gap: changed behaviour with no checklist item)"
     continue
