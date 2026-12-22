@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Personal cost ledger — what each QA iteration cost, for the operator only.
+#
+# Reads the Claude Code transcripts (main session + every subagent) of the sessions that worked on the
+# run's task, sums the API usage since the previous ledger row for that task, prices it at Anthropic API
+# list prices and appends one row to a ledger kept OUTSIDE the project (default ~/.qa-skill/cost-ledger.md),
+# so it never lands in a report, a ticket comment or a PR. On a subscription the $ figure is the
+# API-equivalent cost — the trend matters, not the bill.
+#
+# Usage:
+#   run-cost.sh record <run-state.json> [--ledger F] [--projects-root D] [--now ISO]   # append one row
+#   run-cost.sh list [--ledger F]                                                      # print the ledger (or NONE)
+set -uo pipefail
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { echo "usage: run-cost.sh record <run-state.json> [...] | list [--ledger F]" >&2; exit 2; }
+shift
+
+python3 - "$cmd" "$@" <<'PY'
+import datetime as dt, glob, json, os, re, sys
+
+# $/MTok: input, output, cache read. Cache writes: 5m = 1.25x input, 1h = 2x input. Checked 2026-12-22.
+PRICES = {
+    "claude-fable-5-1": (10.0, 50.0, 0.25),
+    "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-opus-5": (5.0, 25.0, 0.50),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.20),
+    "claude-sonnet-5": (2.0, 10.0, 0.20),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+}
+HEADER = """# QA cost ledger (personal)
+> One row per QA iteration: what the main session and its subagents spent since the previous row for the
+> same task. $ = Anthropic API list prices (API-equivalent on a subscription). Written by `run-cost.sh record`;
+> not part of any report. "Peak ctx" is the largest main-session context — the number that drives cost.
+
+| Date | Task | Run · round | Verdict | API calls main / sub | Peak ctx | Tokens main / sub | ≈ $ | Until |
+|------|------|-------------|---------|----------------------|----------|-------------------|-----|-------|
+"""
+
+def die(msg, code=2):
+    print(msg, file=sys.stderr); sys.exit(code)
+
+def parse_ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+def opts(args):
+    out, pos, i = {}, [], 0
+    while i < len(args):
+        if args[i].startswith("--"):
+            if i + 1 >= len(args): die(f"missing value for {args[i]}")
+            out[args[i][2:]] = args[i + 1]; i += 2
+        else:
+            pos.append(args[i]); i += 1
+    return out, pos
+
+def price_of(model):
+    for key in sorted(PRICES, key=len, reverse=True):
+        if model.startswith(key):
+            return PRICES[key]
+    return None
+
+def cost(u, model):
+    p = price_of(model)
+    if p is None:
+        return None
+    inp, out, read = p
+    cc = u.get("cache_creation") or {}
+    w1h = cc.get("ephemeral_1h_input_tokens", 0) or 0
+    w5m = (u.get("cache_creation_input_tokens", 0) or 0) - w1h
+    return (u.get("input_tokens", 0) * inp + u.get("output_tokens", 0) * out
+            + u.get("cache_read_input_tokens", 0) * read
+            + w5m * inp * 1.25 + w1h * inp * 2) / 1e6
+
+def usage_in(path, since, until):
+    """Unique API calls (by message id) in one transcript inside (since, until]."""
+    calls = {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"usage"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            m = d.get("message") or {}
+            if d.get("type") != "assistant" or "usage" not in m or m.get("model") in (None, "<synthetic>"):
+                continue
+            ts = d.get("timestamp")
+            if not ts:
+                continue
+            t = parse_ts(ts)
+            if (since and t <= since) or t > until:
+                continue
+            calls[m.get("id") or ts] = (m["usage"], m["model"])
+    return list(calls.values())
+
+def ctx(u):
+    return sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+
+def total(u):
+    return ctx(u) + (u.get("output_tokens", 0) or 0)
+
+def last_until(ledger, task):
+    if not os.path.exists(ledger):
+        return None
+    last = None
+    for row in open(ledger, encoding="utf-8"):
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) == 9 and cells[1] == task and re.match(r"\d{4}-\d\d-\d\dT", cells[8]):
+            last = parse_ts(cells[8])
+    return last
+
+def session_files(projects_root, project_dir, needle):
+    escaped = re.sub(r"[^A-Za-z0-9]", "-", project_dir) if project_dir else ""
+    dirs = [os.path.join(projects_root, escaped)] if escaped and os.path.isdir(os.path.join(projects_root, escaped)) \
+        else sorted(glob.glob(os.path.join(projects_root, "*")))
+    needle_b = needle.encode()
+    for d in dirs:
+        for main in glob.glob(os.path.join(d, "*.jsonl")):
+            with open(main, "rb") as f:
+                if needle_b not in f.read():
+                    continue
+            yield main, sorted(glob.glob(os.path.join(main[:-6], "subagents", "*.jsonl")))
+
+def fmt_m(n):
+    return f"{n / 1e6:.1f}M" if n >= 1e5 else f"{n / 1e3:.0f}k"
+
+def record(o, pos):
+    if not pos:
+        die("usage: run-cost.sh record <run-state.json> [--ledger F] [--projects-root D] [--now ISO]")
+    try:
+        state = json.load(open(pos[0], encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        die(f"cannot read run-state {pos[0]}: {e}")
+    bundle = state.get("bundleDir") or ""
+    if not bundle:
+        die("run-state has no bundleDir")
+    task_dir = os.path.dirname(bundle.rstrip("/"))
+    task = os.path.basename(task_dir)
+    run = f"{state.get('runId', '?')} · {state.get('currentRound', '?')}"
+    verdict = "—"
+    try:
+        verdict = json.load(open(os.path.join(bundle, "report.json"), encoding="utf-8")).get("verdict") or "—"
+    except (OSError, ValueError):
+        pass
+    ledger = o["ledger"]
+    until = parse_ts(o["now"]) if "now" in o else dt.datetime.now(dt.timezone.utc)
+    since = last_until(ledger, task)
+    project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
+    root = o.get("projects-root") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
+
+    main_calls, sub_calls, sessions = [], [], 0
+    for main, subs in session_files(root, project_dir, task_dir):
+        got = usage_in(main, since, until)
+        sessions += 1 if got else 0
+        main_calls += got
+        for s in subs:
+            sub_calls += usage_in(s, since, until)
+    if not main_calls and not sub_calls:
+        die(f"NO-USAGE: no transcript activity for {task} since {since or 'the start'}", 1)
+
+    dollars, unpriced = 0.0, set()
+    for u, m in main_calls + sub_calls:
+        c = cost(u, m)
+        if c is None:
+            unpriced.add(m)
+        else:
+            dollars += c
+    peak = max((ctx(u) for u, _ in main_calls), default=0)
+    tok_main = sum(total(u) for u, _ in main_calls)
+    tok_sub = sum(total(u) for u, _ in sub_calls)
+    usd = f"{dollars:.2f}" + ("*" if unpriced else "")
+    row = (f"| {until.date()} | {task} | {run} | {verdict} | {len(main_calls)} / {len(sub_calls)} | {fmt_m(peak)} "
+           f"| {fmt_m(tok_main)} / {fmt_m(tok_sub)} | {usd} | {until.strftime('%Y-%m-%dT%H:%M:%SZ')} |\n")
+
+    os.makedirs(os.path.dirname(os.path.abspath(ledger)), exist_ok=True)
+    new = not os.path.exists(ledger)
+    with open(ledger, "a", encoding="utf-8") as f:
+        if new:
+            f.write(HEADER)
+        f.write(row)
+    note = f" (unpriced models: {', '.join(sorted(unpriced))})" if unpriced else ""
+    print(f"COST: {task} {run} ≈ ${usd} · calls {len(main_calls)}/{len(sub_calls)} · peak ctx {fmt_m(peak)} "
+          f"· sessions {sessions}{note} -> {ledger}")
+
+cmd, args = sys.argv[1], sys.argv[2:]
+o, pos = opts(args)
+o.setdefault("ledger", os.environ.get("QA_COST_LEDGER") or os.path.expanduser("~/.qa-skill/cost-ledger.md"))
+if cmd == "record":
+    record(o, pos)
+elif cmd == "list":
+    if os.path.exists(o["ledger"]):
+        sys.stdout.write(open(o["ledger"], encoding="utf-8").read())
+    else:
+        print("NONE")
+else:
+    die(f"unknown command: {cmd}")
+PY
