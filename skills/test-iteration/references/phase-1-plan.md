@@ -13,9 +13,9 @@ Loaded by [SKILL.md](../SKILL.md) for a fresh run, up to the step-7 freeze. The 
 > - [checklist-manifest-template.md](checklist-manifest-template.md) → when you build the manifest; [example-cycle.md](example-cycle.md) shows the filled shape.
 
 ### 1–2 run in the `qa-skill:qa-recon` agent
-The reading — ticket, discussion, prior tests, diff, the code paths to the change, blast radius, learned checks, the project's own QA docs, the staging state — is the most expensive part of a run when the main session does it: every line read stays in the context of every later call (a real run reached 270k before the checklist). So spawn **`qa-skill:qa-recon`** (SKILL.md → Subagent economy) with: the task key/URL, the user's run request **verbatim** (it carries grants such as `prod-read`), the branch, the base if CLAUDE.md names it, the test-docs path, the plugin root and the staging target if known. It follows steps 1–2 below, creates the bundle, writes the full brief to `<bundle>/recon.md` and replies with `BUNDLE-DIR` · `RUN-ID` · `HEAD` · `BASE` · `MODE` and the condensed brief. `branch-review` and `qa-research` (3–4) need only the branch — start them in the same turn; the adversary (4.5) waits for the brief's AC and staging facts.
+The reading — ticket, discussion, prior tests, diff, the code paths to the change, blast radius, learned checks, the project's own QA docs, the staging state — is the most expensive part of a run when the main session does it: every line read stays in the context of every later call (a real run reached 270k before the checklist). So spawn **`qa-skill:qa-recon`** (SKILL.md → Subagent economy) with: the task key/URL, the user's run request **verbatim** (it carries grants such as `prod-read`), the branch, the base if CLAUDE.md names it, the test-docs path, the plugin root and the staging target if known. It follows steps 1–2 below, creates the bundle and the task's worktree, writes the full brief to `<bundle>/recon.md` and replies with `BUNDLE-DIR` · `RUN-ID` · `HEAD` · `BASE` · `MODE` · `WORKTREE` and the condensed brief. `branch-review` and `qa-research` (3–4) need only the branch — start them in the same turn; the adversary (4.5) waits for the brief's AC and staging facts.
 
-**In the main session, work from the brief:** don't re-read the ticket, the comments, the project's QA docs or whole source files the brief already digested. When a decision needs code, open only the `file:line` range the brief cites (≤ ~60 lines). `BASE: UNKNOWN` → ask the user; a brief marked `not gathered: …` → spawn the agent again on what's missing, don't gather it yourself. The steps below stay the contract the agent follows and the facts the checklist must account for.
+**In the main session, work from the brief:** don't re-read the ticket, the comments, the project's QA docs or whole source files the brief already digested. When a decision needs code, open only the `file:line` range the brief cites (≤ ~60 lines), in the task's `WORKTREE` — never check out the branch in the shared working copy (SKILL.md → *Start*). `BASE: UNKNOWN` → ask the user; a brief marked `not gathered: …` → spawn the agent again on what's missing, don't gather it yourself. The steps below stay the contract the agent follows and the facts the checklist must account for.
 
 ### 1. Context + prior-test history
 Fresh vs continuing run is decided in SKILL.md → *Start*; this step runs only for a fresh run (or to refresh context a resumed run lacks).
@@ -102,7 +102,7 @@ Then gate the manifest **before showing it for approval** (freeze the surfaces l
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-coverage.sh" <manifest.md> <report.md>    # journey-rooting + technique + oracle (report may be a stub here)
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-gap.sh"      <manifest.md> <bundle>/surfaces.txt   # must print GAP-OK — every changed surface mapped
 ```
-Each gate prints exactly what's missing — fix the manifest, not the gate. Record the frozen `surfaces.txt` path as `surfaces` in the run-state (`.claude/qa-run.json`) so the **merge-gate hook re-checks `GAP-OK` at merge**, not just at approval.
+Each gate prints exactly what's missing — fix the manifest, not the gate. Record the frozen `surfaces.txt` path as `surfaces` in the task's run-state (`.claude/qa-runs/<task>.json`) so the **merge-gate hook re-checks `GAP-OK` at merge**, not just at approval.
 **Done when:** a journey-rooted manifest with a filled `## Context` (CONTEXT-OK) + items (ID + journey ref) + a `## Changed-surface coverage` map (GAP-OK) + exit criteria including the mandatory core.
 
 ### 6.5. Independent completeness review
@@ -133,10 +133,11 @@ bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
 # freeze the changed-surface set into the bundle so the Test-Gap gate re-checks it at merge
 "${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "$ARGUMENTS" > "$surfaces_txt"
 
-mkdir -p "${CLAUDE_PROJECT_DIR:-.}/.claude"
+state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"
+mkdir -p "$(dirname "$state")"
 printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
   "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "<test-docs-path>/qa-knowledge.md" "$journal_md" \
-  > "${CLAUDE_PROJECT_DIR:-.}/.claude/qa-run.json"
+  > "$state"
 ```
 Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both.
 

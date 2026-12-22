@@ -4,7 +4,7 @@
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|paths|state|resume ..." >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|paths|state|state-path|runs|resume|worktree|worktree-remove ..." >&2; exit 2; }
 
 slugify() {
   printf '%s' "$1" \
@@ -167,8 +167,59 @@ for line in Path(journal).read_text(encoding='utf-8').splitlines():
         print(line)
 PY
     ;;
+  state-path)
+    # The run-state of one task: <project>/.claude/qa-runs/<task-slug>.json — one file per task, so
+    # several runs (one per session) share a working copy without reading each other's state.
+    proj_dir="${2:-}"; task_id="${3:-}"
+    [ -n "$proj_dir" ] && [ -n "$task_id" ] || { echo "usage: qa-bundle.sh state-path <project-dir> <task-id>" >&2; exit 2; }
+    printf '%s/.claude/qa-runs/%s.json\n' "${proj_dir%/}" "$(slugify "$task_id")"
+    ;;
+  runs)
+    # Every run-state in the project (qa-runs/*.json + the legacy qa-run.json), one line each.
+    proj_dir="${2:-}"
+    [ -n "$proj_dir" ] || { echo "usage: qa-bundle.sh runs <project-dir>" >&2; exit 2; }
+    python3 - <<'PY' "${proj_dir%/}"
+import glob, json, os, sys
+proj = sys.argv[1]
+files = sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json')))
+legacy = os.path.join(proj, '.claude', 'qa-run.json')
+if os.path.isfile(legacy):
+    files.append(legacy)
+if not files:
+    print('RUNS-NONE')
+for f in files:
+    try:
+        s = json.load(open(f, encoding='utf-8'))
+    except (OSError, ValueError):
+        print(f'? · unreadable · {f}'); continue
+    print(f"{s.get('runId', '?')} · branch {s.get('branch', '?')} · round {s.get('currentRound', '?')} · status {s.get('status', '?')} · {f}")
+PY
+    ;;
+  worktree)
+    # A private, detached checkout of the task's commit for reading code. Parallel runs share the main
+    # working copy, so none of them may checkout/pull there; each reads its own commit here instead.
+    repo_dir="${2:-}"; task_id="${3:-}"; commit="${4:-}"
+    [ -n "$repo_dir" ] && [ -n "$task_id" ] && [ -n "$commit" ] || { echo "usage: qa-bundle.sh worktree <repo-dir> <task-id> <commit>" >&2; exit 2; }
+    base="${QA_WORKTREES:-${TMPDIR:-/tmp}/qa-worktrees}"
+    wt="${base%/}/$(basename "$(cd "$repo_dir" && pwd)")-$(slugify "$task_id")"
+    mkdir -p "$base" || exit 1
+    if [ -d "$wt" ]; then
+      git -C "$wt" checkout -q --detach "$commit" || exit 1
+    else
+      git -C "$repo_dir" worktree add -q --detach "$wt" "$commit" || exit 1
+    fi
+    printf 'WORKTREE: %s\n' "$wt"
+    ;;
+  worktree-remove)
+    repo_dir="${2:-}"; task_id="${3:-}"
+    [ -n "$repo_dir" ] && [ -n "$task_id" ] || { echo "usage: qa-bundle.sh worktree-remove <repo-dir> <task-id>" >&2; exit 2; }
+    base="${QA_WORKTREES:-${TMPDIR:-/tmp}/qa-worktrees}"
+    wt="${base%/}/$(basename "$(cd "$repo_dir" && pwd)")-$(slugify "$task_id")"
+    [ -d "$wt" ] || { echo "WORKTREE-NONE: $wt"; exit 0; }
+    git -C "$repo_dir" worktree remove --force "$wt" && echo "WORKTREE-REMOVED: $wt"
+    ;;
   *)
-    echo "unknown command: $cmd (use init|paths|state|resume)" >&2
+    echo "unknown command: $cmd (use init|paths|state|state-path|runs|resume|worktree|worktree-remove)" >&2
     exit 2
     ;;
 esac
