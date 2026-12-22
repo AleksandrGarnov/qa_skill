@@ -30,7 +30,7 @@ surfblob="$(tr 'A-Z' 'a-z' < "$surf")"
 
 # KB rows -> in-play components. A row is in play when one of its "Code paths" patterns (comma-separated,
 # each a case-insensitive regex) matches a changed surface; a row without that column/cell falls back to its component name appearing
-# in the surfaces. The name alone rarely matches a path ("withdrawal cascade" vs PaymentRouter.php), which
+# in the surfaces. The name alone rarely matches a path ("payout routing" vs PaymentRouter.php), which
 # left this gate silent on every real run until the paths column existed.
 python3 - "$kb" "$surf" > "$tmp/inplay" <<'PY'
 import re, sys

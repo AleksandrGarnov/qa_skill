@@ -4,17 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.2] - 2026-12-22
+
+### Changed
+- Examples in skills, scripts, tests and this changelog no longer name any real project, task, class,
+  host or container — they use neutral placeholders (`SHOP-…`, `PaymentRouter`, "a real run"). The
+  plugin is public; the runs it learns from aren't.
+
 ## [2.76.1] - 2026-12-22
 
 ### Fixed
 - **The learned-risk gate never fired.** `verify-learned.sh` put a known risk in play only when the
   component's *name* appeared in a changed path — "withdrawal cascade" never appears in
-  `PaymentRouter.php`. On a real project's first knowledge base it stayed silent on every real run.
+  `PaymentRouter.php`. On a first real knowledge base it stayed silent on every real run.
   Knowledge rows now carry **Code paths** (comma-separated patterns); the gate and the new
   `qa-knowledge.sh match-surfaces` match changed files against them; `qa-learn` fills them and checks each
   hits real code. Bases without the column work as before. Checked on six past runs: the gate fires where
-  the risk was learned (cascade on a real run, limits on a real run, postbacks on a real run, Nova on a real run)
-  and stays quiet on a real run.
+  the risk was learned on the runs each risk was learned from, and stays quiet where none applies.
 - **QA run files could reach GitHub.** Docs, run-states and the knowledge base were untracked but not
   ignored — one `git add -A` away from a commit. `qa-bundle.sh init` now adds the run's docs dir,
   `.claude/qa-runs/` and `.claude/qa-run.json` to the repo's local `.git/info/exclude` (never `.gitignore`,
@@ -22,19 +28,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.76.0] - 2026-12-22
 
-From the findings of seven real runs (a real run, SHOP-11823).
+From the findings of eight real runs.
 
 ### Added
 - **Harness notes** (`scripts/harness-notes.sh`, test): every executor `prompt-gap:` is stored in
   `<test-docs>/qa-harness.md`, de-duplicated; every batch prompt and the recon brief start from it. a real run:
-  4 of 6 batches reported gaps (a Nova PUT needs `belongsToId`; deposits run in `the app container`).
+  4 of 6 batches reported gaps (a Nova PUT needs `belongsToId`; deposits run in the main app's container).
 - **`scripts/verify-code-refs.sh`** (test): every `path.ext:line` in the recon brief and in each batch prompt
-  must resolve in the task's worktree (bare names by search, `vendor/` from the repo). On a real run real
+  must resolve in the task's worktree (bare names by search, `vendor/` from the repo). On a real run's real
   batch B2 prompt it flags the two wrong paths that cost the batch calls.
 
 ### Changed
 - **Review: exactly two agents.** A review the user asks for runs as `branch-review`'s code/security pass,
-  never beside it (a real run paid for two code reviews of one diff; a real run review cost $5.4).
+  never beside it (three real runs paid for two code reviews of one diff; on one, review cost $5.4).
   Reviewers get the brief's sections inline instead of the whole `recon.md`; the brief pins the framework
   behaviour the change relies on (`vendor/…:line`) once; `qa-research` uses external sources only.
 - **Cheaper report:** `qa-reporter` reads the template by headings and records by result lines, never a
@@ -54,8 +60,8 @@ From the findings of seven real runs (a real run, SHOP-11823).
 
 ### Fixed
 - `run-cost.sh` printed a verdict object (`{"value": …, "label": …, "reason": …}`) from `report.json` whole
-  into the ledger row; it now keeps the label. Found on SHOP-11823.
-- **One review pass per role.** On a real run and a real run the code role ran twice — the user's
+  into the ledger row; it now keeps the label. Found on a real run.
+- **One review pass per role.** On two real runs the code role ran twice — the user's
   `/code-review` in a `general-purpose` agent and a `qa-diff-reviewer` code pass next to it (~$1.3 extra on
   a real run). The skill that runs a role is that role's pass; a skill that spawns its own agents runs in
   `general-purpose`, others in `qa-diff-reviewer`.
@@ -108,15 +114,15 @@ From the findings of seven real runs (a real run, SHOP-11823).
 
 ### Fixed
 - **A run no longer schedules its own wakeups.** On a real run the session set `ScheduleWakeup` heartbeats
-  while its agents ran; the last one fired after it ended — into the a real run session in the same project,
-  which started working on a real run. Claude Code already re-invokes a session when its background agent
+  while its agents ran; the last one fired after it ended — into another task's session in the same project,
+  which started working on the first task. Claude Code already re-invokes a session when its background agent
   finishes, so the run must not schedule wakeups, and a prompt naming another task is ignored with a
   one-line note.
 - **Heavy executor batches hit the 60-turn cap.** a real run batch D (performance/data/limits) took 64 calls,
   17 of them prod queries. A performance/data-sizing/load item now counts as two toward the ≤ ~10-item
   batch, and `qa-executor` puts independent calls in one reply.
 - **Agents stop before their cap instead of hitting it.** A cap hit returns nothing, so the main session
-  had to resume the agent (recon and batch D on a real run, the adversary on a real run — 42 calls, never two
+  had to resume the agent (recon and an executor batch on one real run, the adversary on another — 42 calls, never two
   in one turn: asking for batched calls doesn't take). Each long agent now counts its calls and stops at
   ~¾ of the cap (adversary/executor ~45 of 60, reporter ~30 of 40, reexecutor ~18 of 25), cleans up and
   replies; adversary and executor write each result to the bundle as it lands. Adversary cap 40 → 60.
@@ -143,7 +149,7 @@ From the findings of seven real runs (a real run, SHOP-11823).
 - **One run-state per task:** `.claude/qa-runs/<task>.json` instead of a single `.claude/qa-run.json`, so
   several runs — one per session — can work in one project. A session finds its run by the task key
   (`qa-bundle.sh state-path`); invoked without one, `qa-bundle.sh runs` lists the runs. The legacy file
-  still counts. Before, every run read and wrote the same file: on a real run `resume` printed a real run
+  still counts. Before, every run read and wrote the same file: on a real run `resume` printed another task's
   packet, and since both were on `develop`, the skill's rule called it "a continuing run".
   A run started on an older version keeps its legacy file until it ends (`state-path` returns it when its
   `runId` is this task's), so updating the plugin mid-run doesn't turn the run into a fresh one.
@@ -189,7 +195,7 @@ From the findings of seven real runs (a real run, SHOP-11823).
   logs file edits made by other sessions into each transcript, so a bare mention of the task's runs dir
   wasn't proof. A session now counts for a task only if its `test-iteration` invocation names the task, or,
   when invoked without one (a resume), if its own tool calls touched the task's runs dir. Found on
-  a real run: its row included 58 calls of the a real run session running alongside.
+  a real run's row included 58 calls of another task's session running alongside.
 
 ## [2.69.0] - 2026-12-22
 
@@ -688,7 +694,7 @@ From the findings of seven real runs (a real run, SHOP-11823).
   the `-C <dir>` target, or a PR's `headRefName` for `gh pr merge`) and **allows it when it can prove a
   different branch than the run's** — HEAD differs *and* the run's branch isn't named in the command. It
   never relaxes when the command could touch the QA branch, so this removes false blocks without opening
-  a bypass. (Reported incident: a QA run on `feature/SHOP-10506` blocked a push of `feature/SHOP-10462`.)
+  a bypass. (Reported incident: a QA run on `feature/<task-A>` blocked a push of `feature/<task-B>`.)
 - **Command detection hardened.** The old pattern matched only `git <push|merge>` verbatim, so
   `git -C <dir> push`, `git -c k=v push`, and `git --no-pager push` slipped through un-gated. The matcher
   now allows global git options before the subcommand (while still ignoring `merge`/`push` that appear as
