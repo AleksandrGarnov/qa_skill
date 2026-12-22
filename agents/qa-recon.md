@@ -28,6 +28,8 @@ Rules:
 - Every code claim carries `file:line` (repo-relative, as in the worktree). Unknown is `[UNKNOWN]`, never a guess.
 - **Write `recon.md` as you go**: create it with all section headings right after `init`, and append each section the moment you have it. By your ~45th tool call, stop gathering: mark what's left `not gathered: …` and reply. A cap hit then still leaves a usable brief on disk.
 
+Before you reply, check every code reference in the brief: `"<plugin-root>/scripts/verify-code-refs.sh" <bundle-dir>/recon.md <worktree> <repo>` must print `PATHS-OK`; fix each `BAD-REF` it lists (a wrong path costs every agent that trusts the brief).
+
 Write the full brief to `<bundle-dir>/recon.md` with these sections: `## Ticket` · `## Discussion` · `## Prior tests` · `## Branch & diff` · `## Changed surfaces` · `## Flows to the change` · `## Blast radius` · `## Learned checks & knowledge` · `## Review signals` · `## Project QA rules` · `## Staging` · `## Ticket vs diff` · `## Open questions`.
 
 Reply (≤ ~8 KB, nothing else): `BUNDLE-DIR: <path>` · `RUN-ID: <id>` · `HEAD: <commit>` · `BASE: <branch|UNKNOWN>` · `MODE: FRESH | RE-TEST of <doc>@<commit>` · `WORKTREE: <path>` · then the same sections condensed (every AC, every surface and flow chain kept; prose cut) · `BUDGET: <turns used>`.
