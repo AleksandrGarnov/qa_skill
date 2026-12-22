@@ -30,7 +30,7 @@ A subagent with no budget re-reads the repo, explores past the first answer, and
 |---|---|---|---|---|
 | 4.5 adversarial | `qa-skill:qa-adversary` | session model | 40 | Bash, Read, Grep, Glob, Write |
 | 6.5 completeness review | `qa-skill:qa-completeness-reviewer` | session model | 25 | Read, Grep, Glob (no CLAUDE.md) |
-| 8 execution batch (large manifests only) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
+| 8 execution batch (any manifest > 8 items or > 1 journey) | `qa-skill:qa-executor` | session model | 60 | inherited (needs the browser) |
 | 8.5 blind re-execution | `qa-skill:qa-reexecutor` | sonnet | 25 | Bash, Read |
 | 9 report + verdict | `qa-skill:qa-reporter` | session model | 40 | Bash, Read, Write, Edit, Grep, Glob |
 | branch-review reviewer / scorer | `qa-skill:qa-diff-reviewer` / `qa-skill:qa-finding-scorer` | session / sonnet | 30 / 15 | read-only |
@@ -51,7 +51,7 @@ Every turn re-sends the whole session, so cost grows with *turns × context*, no
 - **One task per session.** A different task key (or branch) is never started in a session that ran another — finish the current one first.
 - **Checkpoint at:** (a) the step-7 freeze; (b) every verdict (step 9); (c) any long wait (dev fix, provider callback, access request).
 - **At a checkpoint:** rewrite the journal's `## Resume here` (round · next step · what it waits on) and make sure `## Left on stand` is current — so the run survives a context compaction or a new session. Then **carry on in the same turn**: (a) → step 8; (b) → the next round, or the end of the run. Only (c) ends the turn, with one line saying what the run waits on; when the user next writes (or the run is started again), continue from the journal. No instructions to the user at any checkpoint.
-- **Heavy phases start fresh in an agent.** Step 9 (report + gates + verdict) runs in `qa-skill:qa-reporter`, which reads the bundle from zero; large step-8 manifests run in `qa-skill:qa-executor` batches. The main session keeps only their short replies.
+- **Heavy phases start fresh in an agent.** Step 9 (report + gates + verdict) runs in `qa-skill:qa-reporter`, which reads the bundle from zero; step 8 runs in `qa-skill:qa-executor` batches for any manifest above 8 items or one journey. The main session keeps only their short replies.
 - **Raw output goes to the bundle, not into the session.** Any command whose output can be long (API calls, log/DB queries, page dumps) runs through `capture.sh` — the full output is saved as an artifact and registered in `artifacts.json`, only the lines you need are printed; cite it in `report.json` by `artifactRef`, quote the proving line as `rawQuote`:
   ```bash
   "${CLAUDE_PLUGIN_ROOT}/scripts/capture.sh" "$bundle_dir" api-R1-7 --kind api --grep '"status"|"balance"' -- bash -c 'curl -s … '
