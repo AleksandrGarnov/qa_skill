@@ -172,7 +172,16 @@ PY
     # several runs (one per session) share a working copy without reading each other's state.
     proj_dir="${2:-}"; task_id="${3:-}"
     [ -n "$proj_dir" ] && [ -n "$task_id" ] || { echo "usage: qa-bundle.sh state-path <project-dir> <task-id>" >&2; exit 2; }
-    printf '%s/.claude/qa-runs/%s.json\n' "${proj_dir%/}" "$(slugify "$task_id")"
+    slug="$(slugify "$task_id")"
+    per_task="${proj_dir%/}/.claude/qa-runs/$slug.json"
+    legacy="${proj_dir%/}/.claude/qa-run.json"
+    # A run started before per-task states keeps its legacy file until it ends: use it if it is this task's.
+    if [ ! -f "$per_task" ] && [ -f "$legacy" ] \
+       && python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if str(s.get("runId","")).lower().startswith(sys.argv[2]+"-") else 1)' "$legacy" "$slug" 2>/dev/null; then
+      printf '%s\n' "$legacy"
+    else
+      printf '%s\n' "$per_task"
+    fi
     ;;
   runs)
     # Every run-state in the project (qa-runs/*.json + the legacy qa-run.json), one line each.
