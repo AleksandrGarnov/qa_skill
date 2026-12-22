@@ -102,7 +102,7 @@ Then gate the manifest **before showing it for approval** (freeze the surfaces l
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-coverage.sh" <manifest.md> <report.md>    # journey-rooting + technique + oracle (report may be a stub here)
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-gap.sh"      <manifest.md> <bundle>/surfaces.txt   # must print GAP-OK — every changed surface mapped
 ```
-Each gate prints exactly what's missing — fix the manifest, not the gate. Record the frozen `surfaces.txt` path as `surfaces` in the task's run-state (`.claude/qa-runs/<task>.json`) so the **merge-gate hook re-checks `GAP-OK` at merge**, not just at approval.
+Each gate prints exactly what's missing — fix the manifest, not the gate, and never a frozen input (`surfaces.txt`, the manifest after freeze) to make a gate pass. If a gate is itself wrong — a failure you can show is false — log `GATE-BUG: <gate> — <evidence>` in the journal, tell the user in one line, and leave the gate red; the fix belongs in the plugin. Record the frozen `surfaces.txt` path as `surfaces` in the task's run-state (`.claude/qa-runs/<task>.json`) so the **merge-gate hook re-checks `GAP-OK` at merge**, not just at approval.
 **Done when:** a journey-rooted manifest with a filled `## Context` (CONTEXT-OK) + items (ID + journey ref) + a `## Changed-surface coverage` map (GAP-OK) + exit criteria including the mandatory core.
 
 ### 6.5. Independent completeness review
@@ -117,7 +117,9 @@ Fold real findings back; re-run once if material; cap at 2 rounds. No subagent �
 **Done when:** the reviewer caught the planted probe; the checklist passed an independent (or explicit self-) completeness review; gaps closed or recorded.
 
 ### 7. Approval — PAUSE (user required)
-Show the user the **manifest** (journeys + items) + exit criteria (post-6.5) and **wait for "ok" or edits before testing**. They approve scope and thresholds but **cannot weaken the mandatory core**. Don't proceed without explicit confirmation. On "ok" the manifest is **frozen** — it's the contract; the step-9 report must account for every item ID in it.
+Show the user the **manifest** (journeys + items) + exit criteria (post-6.5) and **wait for "ok" or edits before testing**. They approve scope and thresholds but **cannot weaken the mandatory core**. Don't proceed without explicit confirmation.
+
+**Approval waived in the run request.** If the user's run request says the checklist needs no approval (e.g. "чек-лист можно не согласовывать", "don't wait for checklist approval"), that sentence is the "ok": don't stop. Log `approval: waived by user — "<their words>"` in the journal, freeze the manifest once 6.5 passed, and go straight on. Show the frozen manifest in one short line (item count, journeys, exit criteria) so the user sees what was locked. The mandatory core stays as is. No such sentence in the request → wait, as above. On "ok" the manifest is **frozen** — it's the contract; the step-9 report must account for every item ID in it.
 
 On freeze, **create the canonical QA bundle + record the run-state** so the merge-gate hook can enforce the gates without depending on you remembering to run them:
 ```bash
