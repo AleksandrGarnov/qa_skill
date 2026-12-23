@@ -17,6 +17,8 @@
 #   releaseSteps[]       — {step, owner, when}; never affects the verdict.
 #   expectedCorrections[]— {itemId, was, now, basis, source}. basis: base-build (artifactRefs from a build
 #                          without the PR, or before it) | ticket | user. The PR's own code is not a basis.
+#   unknownErrors[]      — {error, tried}: an error whose origin couldn't be established; doesn't affect the verdict, but the
+#                          last line counts them, because the final message has to name them.
 #   blocked spec-question — `askedUser`: when and what the user was asked. A question isn't parked in the report.
 #
 # Usage: verify-verdict.sh <run-state.json>
@@ -130,6 +132,11 @@ for n, s in enumerate(rows('releaseSteps'), 1):
     if missing:
         fails.append(f'release step #{n}: no {", ".join(missing)}')
 
+for n, u in enumerate(rows('unknownErrors'), 1):
+    missing = [k for k in ('error', 'tried') if not text(u, k)]
+    if missing:
+        fails.append(f'unknown error #{n}: no {", ".join(missing)} — compare it with a build without the PR first')
+
 for c in rows('expectedCorrections'):
     iid = text(c, 'itemId')
     if iid not in items:
@@ -154,5 +161,6 @@ if fails:
         print('FAIL: ' + f)
     print(f'---\n{len(fails)} verdict violation(s)')
     raise SystemExit(1)
-print(f'VERDICT-OK: {kind} · deferrals {deferred} · release steps {len(report.get("releaseSteps") or [])} · corrected expectations {len(report.get("expectedCorrections") or [])}')
+print(f'VERDICT-OK: {kind} · deferrals {deferred} · release steps {len(report.get("releaseSteps") or [])} · corrected expectations {len(report.get("expectedCorrections") or [])}'
+      + (f' · errors of unknown origin {len(report["unknownErrors"])} — name them to the user' if report.get('unknownErrors') else ''))
 PY

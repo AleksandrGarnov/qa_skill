@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.3] - 2026-12-23
+
+### Fixed
+- **A stub report no longer passes for a finished round.** The plan step may create an empty report; the Stop hook took
+  it for the real one and spent the round's only "the gates are red" reminder on it. A report now counts once it has a
+  verdict.
+- **Agents don't print whole configs.** A config dump put a bot token into a real session. Agents read the one key a
+  check needs, for a secret only whether it is set; a secret that was shown is masked in the artifact and reported to
+  the user for replacement, without its value.
+- **Reproduced old bugs are always recorded as bugs.** Some ended up in the report's notes, which the project's bug
+  memory doesn't read, so later runs on the same files never heard of them. They still don't lower the verdict.
+- **An unexpected error gets an origin before the verdict.** A real run gave a GO with a 500 nobody had compared with a
+  build without the PR, and didn't mention it in the final message. Agents now report such errors, the run compares
+  them, and what can't be compared goes to `unknownErrors` (checked by `verify-verdict.sh`) and into the final message.
+
 ## [2.79.2] - 2026-12-23
 
 ### Fixed
