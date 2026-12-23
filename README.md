@@ -129,6 +129,8 @@ A second hook, **`SubagentStop`** on the `qa-reporter` agent, only keeps the boo
 
 A third hook, **`Stop`** (`run-finish.sh`), closes the round when the session ends its turn with a report on disk, whoever wrote it: if the gates are red it sends the session back **once per round** with what is missing; otherwise it records the cost. It acts only in a session that runs `test-iteration` for that task, never while agents are working, and only for runs started on 2.78.2 or later.
 
+A **NO-GO** verdict blocks the merge too, even when every gate is green: `git merge` of the branch, `gh pr merge` and a push into another branch. Pushing fixes to the branch and merging the base branch into it stay allowed. To merge a NO-GO anyway, do it yourself in your own terminal or on GitHub.
+
 The local hook only covers a **local** merge. For teams that merge with the GitHub button or a CI job — or to close the "delete the run-state / merge outside the hook" gaps a local-only hook can't — run the same gates in CI as a required check: see [`examples/ci/qa-gate.yml`](examples/ci/qa-gate.yml). This repo's own scripts are covered by a [CI workflow](.github/workflows/tests.yml) that runs the shell suites and validates the manifests on every PR.
 
 ## Jira-driven QA

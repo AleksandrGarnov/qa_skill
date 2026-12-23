@@ -14,6 +14,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A verdict without green gates.** A new `Stop` hook (`run-finish.sh`) checks the gates when the session ends
   its turn with a report on disk and sends it back once per round with what is missing. It then records the
   round's cost, whoever wrote the report. Runs started before this version aren't affected.
+- **A NO-GO didn't stop the merge.** The merge gate only checked that the report was complete. With a NO-GO
+  verdict it now blocks `git merge` of the branch, `gh pr merge` and a push into another branch. Pushing fixes
+  to the branch itself and merging the base branch into it stay allowed.
 
 ### Added
 - `qa-bundle.sh state set <run-state> key=value …` updates the run-state; `finalize-gate.sh --check <run-state>`

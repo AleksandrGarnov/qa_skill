@@ -40,6 +40,9 @@
 #     "gates": {"context":"pending|green|red", ...}
 #   }
 #
+# A complete report isn't permission: with green gates and a NO-GO verdict, taking the branch into another one
+# (git merge, gh pr merge, push HEAD:<other>) is blocked; pushing fixes to the branch itself is not.
+#
 # Exit: 0 = allow (not our concern / gates green) · 2 = BLOCK (gates red / report missing mid-run).
 set -uo pipefail
 
@@ -79,6 +82,29 @@ fi
 
 # No QA run in progress -> this hook is a QA gate, not a general merge policy. Allow.
 [ "${#states[@]}" -gt 0 ] || exit 0
+
+# The round's verdict word (GO / NO-GO) from report.json, else from the markdown report's verdict block.
+verdict_of() {   # <report.json> <report.md>
+  local v=""
+  [ -n "$1" ] && [ -f "$1" ] && v="$(jq -r '.verdict | if type == "object" then ((.label // .value // "") | tostring) else (. // "") end' "$1" 2>/dev/null || true)"
+  [ -n "$v" ] || v="$(awk '/^\*\*(Verdict|Вердикт):?\*\*/ {line=$0; exit} /^##+ +(Verdict|Вердикт)/ {n=4} n>0 {block=block $0 "\n"; n--} END {print (line != "" ? line : block)}' "$2" 2>/dev/null)"
+  v="$(printf '%s' "$v" | tr '[:lower:]_' '[:upper:]-')"
+  [[ "$v" =~ (^|[^A-Z])(NO[-\ ]?GO|GO)([^A-Z]|$) ]] && printf '%s\n' "${BASH_REMATCH[2]}"
+}
+# Does the command take the QA branch INTO another one? After a NO-GO that is what must not happen; pushing
+# fixes to the branch itself, or merging the base branch into it, is how the next round gets there.
+lands_branch() {   # <qa-branch> <current-branch>
+  grep -qE "$gh_pr_merge" <<< "$cmd" && return 0
+  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]]|$)' <<< "$cmd"; then
+    [ -n "$1" ] && [ "$1" = "$2" ] && ! grep -qF -- "$1" <<< "$cmd" && ! grep -qE '(checkout|switch)[[:space:]]' <<< "$cmd" || return 0
+  fi
+  local dst
+  while IFS= read -r dst; do
+    dst="${dst#*:}"; dst="${dst#refs/heads/}"
+    [ -n "$dst" ] && [ "$dst" != "$1" ] && return 0
+  done < <(tr '[:space:]' '\n' <<< "$cmd" | awk -v b="$1" '{t=$0; gsub(/["'"'"'+]/,"",t)} index(t,"HEAD:")==1 || (b!="" && index(t,b ":")==1) || (b!="" && index(t,"refs/heads/" b ":")==1) {print t}')
+  return 1
+}
 
 check_state() {
   local state="$1"
@@ -175,6 +201,10 @@ check_state() {
 
   if [ -n "$fails" ]; then
     block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, or a build/login that wasn't checked). Fix and re-verify before merging."
+  fi
+
+  if [ -z "$check" ] && [[ "$(verdict_of "$report_json" "$report")" == NO* ]] && lands_branch "$state_branch" "$cur_branch"; then
+    block "the verdict of this QA run is NO-GO — fix the findings and re-test (pushing fixes to '${state_branch:-the branch}' is allowed). Merging anyway is the user's decision: they do it themselves, in their own terminal or on GitHub"
   fi
 
   echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
