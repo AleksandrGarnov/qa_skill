@@ -104,7 +104,7 @@ Code coverage matrix (changed-code ↔ tests) — both axes audited:
 
 ## Step 10 — Re-test (round R2)
 
-Dev ships a fix; build bumped to `a1b2c3d`. Re-run only the failed item + security + a regression pass.
+Dev ships a fix; build bumped to `a1b2c3d`. Re-run the whole checklist, the fixed item first, plus security.
 
 | AC | Status (R2) | Defects |
 |----|-------------|---------|
