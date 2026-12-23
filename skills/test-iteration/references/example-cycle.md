@@ -53,7 +53,7 @@ Scope (template's *Scope & tailoring*): UI + persistence change, low runtime cos
 | 7 | UX: checkbox hover/focus/disabled states, keyboard-reachable | keyboard + pointer | distinct, reachable | L | AC1 |
 | 8 | Regression: payment without ticking behaves as before | pay, box unticked | unchanged | M | AC2 |
 
-Exit criteria — **mandatory core (locked):** `open blocker/major == 0` · `smoke: all pass` · `critical-path coverage == 100%` · `every explicit AC: covered & passing` · `security findings: closed or mitigated`. **Project addition:** `nothing but the masked value is persisted`.
+Exit criteria — **mandatory core (locked):** `open blocker/major of this PR == 0` · `smoke: all pass` · `critical-path coverage == 100%` · `every explicit AC: covered & passing` · `this PR's security findings: closed or mitigated`. **Project addition:** `nothing but the masked value is persisted`.
 
 ## Step 6.5 — Independent completeness review
 

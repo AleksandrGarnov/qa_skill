@@ -8,7 +8,7 @@
 # Reads report.json, manifest.json and artifacts.json named in the run-state. Structural: it checks that the
 # records are complete and consistent, not that the reasoning in them is right.
 #   bugs[]               — `origin`: pr | worsened | pre-existing; pre-existing also `originProof` (how it was
-#                          seen without the PR). Fixed / withdrawn bugs are skipped.
+#                          seen without the PR); `itemIds`: failed items it explains (needed under a GO). Fixed / withdrawn bugs are skipped.
 #   deferrals[]          — {bugId | itemId, mitigation, owner, fixDate}. bugId: an open bug of origin pr /
 #                          worsened. itemId: a `blocked` item that isn't critical. "GO with deferrals" needs at
 #                          least one; a clean GO has none, and no open bug of the PR may be left out.
@@ -104,8 +104,12 @@ if kind in ('go', 'deferrals'):
         if text(b, 'origin') in ('pr', 'worsened') and bid not in named:
             fails.append(f'bug {bid}: an open defect of this PR under a GO, not in `deferrals` — fix it, defer it with owner and date, or NO-GO')
     failed = [i for i, r in results.items() if text(r, 'result').lower().startswith('fail')]
-    if failed and not bugs:
-        fails.append(f'item(s) {", ".join(failed)} failed under a GO, but report.json `bugs` has no open bug')
+    explained = {str(i) for b in bugs.values() for i in b.get('itemIds') or []}
+    for i in failed:
+        if items.get(i, {}).get('criticalPath'):
+            fails.append(f'item {i}: a failed critical-path item under a GO — the change itself is not proven')
+        elif i not in explained:
+            fails.append(f'item {i}: failed under a GO, but no open bug in report.json names it in `itemIds`')
 if kind == 'go' and deferred:
     fails.append(f'clean GO with {deferred} deferral(s) — the verdict is GO with deferrals')
 

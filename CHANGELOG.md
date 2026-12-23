@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.3] - 2026-12-23
+
+### Fixed
+- **A major bug that production already had still forced a NO-GO.** 2.78.2 said old bugs don't lower a verdict,
+  but the mandatory exit criteria still counted any open major. A real run whose fixes all worked got a NO-GO
+  for a race in a vendor package. The criteria for open bugs, acceptance criteria and security findings now
+  count only what the PR introduced or made worse, or what its ticket asks to fix. Old bugs stay in the report
+  with a separate ticket. A failed critical-path item still stops a GO.
+- The verdict gate asks, under a GO, which open bug explains each failed item (`itemIds`).
+
 ## [2.78.2] - 2026-12-23
 
 ### Fixed
