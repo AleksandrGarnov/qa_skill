@@ -26,7 +26,7 @@
 
 Verdict selection rules:
 - **✅ GO** — all exit criteria met (mandatory core + project additions), no open blocker/major defects, **the Prior-test basis line above is filled** (FRESH or RE-TEST — never blank/"didn't check"), **and the pre-verdict evidence self-audit is clear** (every AC/critical-path pass backed by a quoted raw observation). Not attainable if the run is `exploratory — requirements unverified`.
-- **⚠️ GO WITH DEFERRALS** — allowed ONLY when every deferred defect has a named **mitigation + owner + fix date**. Missing any one of the three → it's a NO-GO, not a "GO with deferrals".
+- **⚠️ GO WITH DEFERRALS** — only for an open defect this PR introduced or made worse, or a non-critical `blocked` item; a bug that exists without the PR, a release step or a corrected expectation never lowers the verdict. Every deferral has a named **mitigation + owner + fix date**. Missing any one of the three → it's a NO-GO, not a "GO with deferrals".
 - **⚠️ GO (exploratory)** — the cap when AC were missing and couldn't be supplied (step-1 gate): the change behaved acceptably against code/risk-derived checks, but with **no verified requirement basis**. Never report a clean ✅ GO in this case.
 - **⛔ NO-GO** — any single trigger in the canonical *NO-GO triggers* list below fires (open blocker, unmitigated major, critical-path coverage <100%, a `blocked` critical item, red regression, unresolved security risk, …). Don't maintain a second copy here — that list is the source of truth.
 
@@ -143,6 +143,7 @@ Verdict selection rules:
 - **Priority:** high / medium / low
 - **Fingerprint:** `<component · symbol/endpoint · root-cause one-liner>` — **no line numbers**, so it survives code drift; it's how the next run matches this bug (`verify-report.sh` requires it)
 - **Status across runs:** new / still open / **regressed** (fixed before, failing again)
+- **Origin:** `pr` / `worsened` (existed, this PR made it worse) / `pre-existing` — <how it was seen without the PR>
 - **Found in round:** R<N>   •   **Fix verified in round:** R<N> / open
 - **Build verified against:** <commit/build of the round where the fix was re-tested>
 - **Impact:** <who is affected; is there a workaround>
@@ -163,6 +164,29 @@ Verdict selection rules:
 | What | Reason | Impact on verdict |
 |------|--------|-------------------|
 | <area / case> | <why skipped / blocked> | <none / risk / mitigation> |
+
+> **`report.json` fields the verdict gate reads** (`verify-verdict.sh`; an empty list may be left out):
+> ```json
+> {"verdict": "GO with deferrals",
+>  "bugs": [{"id": "BUG-01", "status": "new", "severity": "minor", "origin": "pr"},
+>           {"id": "BUG-02", "status": "new", "severity": "minor", "origin": "pre-existing", "originProof": "<seen on the base build: artifact id>"}],
+>  "deferrals": [{"bugId": "BUG-01", "mitigation": "…", "owner": "…", "fixDate": "YYYY-MM-DD"}],
+>  "releaseSteps": [{"step": "…", "owner": "…", "when": "…"}],
+>  "expectedCorrections": [{"itemId": "14", "was": "302", "now": "200", "basis": "base-build", "source": "…", "artifactRefs": ["…"]}]}
+> ```
+> `status` starting with fixed / closed / withdrawn / rejected = not open.
+
+## Expected corrections
+> The checklist's expected was wrong, and that was proven outside the PR (phase 2). `none` when nothing was corrected. Mirrors `expectedCorrections` in `report.json`.
+
+| Item | Expected was | Correct expected | Basis (base-build / ticket / user) | Source |
+|------|--------------|------------------|------------------------------------|--------|
+
+## Release steps
+> What to do at or after the rollout. Doesn't affect the verdict. Mirrors `releaseSteps`.
+
+| Step | Owner | When |
+|------|-------|------|
 
 ## Open questions for PO / discrepancies
 > Where the implementation and the ticket disagree, or an AC is missing/ambiguous. Each item is a decision the QA cannot make alone — route it to the Product Owner before the verdict is final.

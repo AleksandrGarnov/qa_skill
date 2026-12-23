@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Stop hook: closes a QA round when the session ends its turn with a report on disk.
+#
+# Why: the gates and the cost row used to depend on the session remembering step 9 (spawn the reporter, run
+# the gates, record the cost). A real light run wrote its own report, announced GO and skipped all three.
+#
+# For each run-state this session works on (only those that declare `finish`, written by qa-bundle.sh init):
+#   1. no report written since the round started, or agents still running -> nothing;
+#   2. gates not green -> sends the session back ONCE per round with what is missing;
+#   3. otherwise records the round's cost (run-cost.sh record --once) and shows the COST line to the user.
+# What was done is kept in <bundle>/gates/finish.json. A user who stops the run anyway isn't held: the second
+# stop always goes through (the merge-gate hook still guards the branch).
+#
+# Usage: run-finish.sh   # Stop event JSON on stdin (hooks/hooks.json). Always exits 0.
+set -uo pipefail
+QA_HOOK_EVENT="$(cat 2>/dev/null || true)"; export QA_HOOK_EVENT
+QA_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; export QA_SCRIPTS
+
+python3 -I - <<'PY' 2>/dev/null
+import glob, json, os, re, subprocess, sys, time
+
+e = json.loads(os.environ.get('QA_HOOK_EVENT') or '{}')
+here = os.environ['QA_SCRIPTS']
+proj = os.environ.get('CLAUDE_PROJECT_DIR') or e.get('cwd') or '.'
+transcript = os.path.expanduser(e.get('transcript_path') or '')
+agents = [t for t in e.get('background_tasks') or [] if t.get('type') in ('subagent', 'workflow', 'teammate')]
+if agents or not os.path.isfile(transcript):
+    sys.exit(0)   # agents are still working: the turn's end isn't the round's end
+
+def load(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def ours(bundle):
+    r = subprocess.run(['bash', f'{here}/run-cost.sh', 'owns', transcript, bundle], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return r.returncode == 0
+
+lines, reasons = [], []
+for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))):
+    state = load(path)
+    bundle, marker_path = state.get('bundleDir'), state.get('finish')
+    if not bundle or not marker_path:
+        continue
+    rnd = str(state.get('currentRound') or 'R1')
+    reports = [os.path.getmtime(p) for p in (os.path.join(bundle, 'report.md'), os.path.join(bundle, 'report.json')) if os.path.isfile(p)]
+    if not reports or max(reports) < float(state.get('roundStartedAt') or 0):
+        continue
+    marker = load(marker_path)
+    mine = marker.setdefault(rnd, {})
+    if mine.get('costAt', 0) >= max(reports) or not ours(bundle):
+        continue
+    if not mine.get('askedAt') and not e.get('stop_hook_active'):
+        g = subprocess.run(['bash', f'{here}/finalize-gate.sh', '--check', path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if g.returncode == 2:
+            mine['askedAt'] = int(time.time())
+            reasons.append(f"QA run {state.get('runId')} ({rnd}) has a report, but its gates aren't green:\n{g.stderr.strip()}\n"
+                           f"Finish step 9 (phase-3-verdict.md): spawn qa-skill:qa-reporter with the run-state {path}, or fix the report, its JSON "
+                           "sidecars and the manifest from evidence that already exists, then run the gates. Don't invent a check that wasn't made: run it "
+                           "now or report it as not executed. If the verdict changes, tell the user. This reminder comes once per round.")
+    if not reasons:
+        c = subprocess.run(['bash', f'{here}/run-cost.sh', 'record', path, '--once', '--projects-root', os.path.dirname(os.path.dirname(transcript))],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        if c.returncode == 0:
+            mine['costAt'] = time.time()
+            if 'already recorded' not in c.stdout:
+                lines.append(c.stdout.strip())
+    os.makedirs(os.path.dirname(marker_path), exist_ok=True)
+    with open(marker_path, 'w', encoding='utf-8') as f:
+        json.dump(marker, f, indent=2); f.write('\n')
+
+out = {}
+if reasons:
+    out = {'decision': 'block', 'reason': '\n\n'.join(reasons)}
+if lines:
+    out['systemMessage'] = '\n'.join(lines)
+if out:
+    print(json.dumps(out, ensure_ascii=False))
+PY
+exit 0

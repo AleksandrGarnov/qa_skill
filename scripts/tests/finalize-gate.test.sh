@@ -337,6 +337,33 @@ assert_eq "gh pr merge (branch undeterminable) -> BLOCK (2)" "2" "$(rc_cwd "gh p
 printf '{"manifest":"%s","report":"%s"}' "$tmp/manifest.md" "$tmp/nope.md" > "$tmp/state_nobranch.json"
 assert_eq "legacy state without a branch field -> enforce (BLOCK 2)" "2" "$(rc_cwd "git push origin whatever" "$tmp/state_nobranch.json" "$repoA")"
 
+# --- NO-GO with green gates: the branch can't land, fixes can be pushed ---
+nogo() {   # <verdict json> -> run-state for feature/A with green gates
+  jq --argjson v "$1" '.verdict=$v' "$tmp/report.json" > "$tmp/report_v.json"
+  jq '.branch="feature/A"' "$(state_rich "$tmp/report_green.md" "$tmp/manifest.json" "$tmp/report_v.json")" > "$tmp/state_v.json"; echo "$tmp/state_v.json"; }
+ng="$(nogo '"⛔ NO-GO"')"
+assert_eq "NO-GO: merge of the branch -> BLOCK" "2" "$(rc_cwd "git merge feature/A" "$ng" "$repoB")"
+assert_eq "NO-GO: checkout + merge in one command -> BLOCK" "2" "$(rc_cwd "git checkout main && git merge -" "$ng" "$repoA")"
+assert_eq "NO-GO: gh pr merge -> BLOCK" "2" "$(rc_cwd "gh pr merge 5 --squash" "$ng" "$repoA")"
+assert_eq "NO-GO: push of the branch into main -> BLOCK" "2" "$(rc_cwd "git push origin HEAD:main" "$ng" "$repoA")"
+assert_eq "NO-GO: push branch:main from elsewhere -> BLOCK" "2" "$(rc_cwd "git push origin feature/A:refs/heads/main" "$ng" "$repoB")"
+assert_eq "NO-GO: pushing fixes to the branch -> allow" "0" "$(rc_cwd "git push origin feature/A" "$ng" "$repoA")"
+assert_eq "NO-GO: push HEAD to the same branch -> allow" "0" "$(rc_cwd "git push origin HEAD:refs/heads/feature/A" "$ng" "$repoA")"
+assert_eq "NO-GO: base branch merged into it -> allow" "0" "$(rc_cwd "git merge origin/main" "$ng" "$repoA")"
+bash "$GATE" --check "$ng" </dev/null >/dev/null 2>&1; assert_eq "NO-GO: --check looks at the gates only" "0" "$?"
+assert_eq "verdict as an object" "2" "$(rc_cwd "git merge feature/A" "$(nogo '{"value":"NO_GO"}')" "$repoB")"
+assert_eq "GO with deferrals -> allow" "0" "$(rc_cwd "git merge feature/A" "$(nogo '"GO with deferrals (R1 was NO-GO)"')" "$repoB")"
+jq --arg f "$tmp/finish.json" '.finish=$f' "$(nogo '"GO with deferrals"')" > "$tmp/state_vd.json"
+assert_eq "verdict gate: deferrals with nothing deferred -> BLOCK" "2" "$(rc_cwd "git merge feature/A" "$tmp/state_vd.json" "$repoB")"
+jq --arg f "$tmp/finish.json" '.finish=$f' "$(nogo '"GO"')" > "$tmp/state_vd.json"
+assert_eq "verdict gate: supported GO -> allow" "0" "$(rc_cwd "git merge feature/A" "$tmp/state_vd.json" "$repoB")"
+sed 's/^GO$/⛔ **NO-GO**/' "$tmp/report_green.md" > "$tmp/report_nogo.md"
+printf '{"manifest":"%s","report":"%s","branch":"feature/A"}' "$tmp/manifest.md" "$tmp/report_nogo.md" > "$tmp/state_md.json"
+sed 's/^GO$/> note: becomes GO once dates are set\n\n**Verdict:** ⛔ NO-GO/' "$tmp/report_green.md" | awk '{gsub(/\\n/,"\n")}1' > "$tmp/report_note.md"
+jq --arg r "$tmp/report_note.md" '.report=$r' "$tmp/state_md.json" > "$tmp/state_note.json"
+assert_eq "a note above the verdict line isn't the verdict" "2" "$(rc_cwd "git merge feature/A" "$tmp/state_note.json" "$repoB")"
+assert_eq "markdown-only NO-GO -> BLOCK" "2" "$(rc_cwd "git merge feature/A" "$tmp/state_md.json" "$repoB")"
+
 # --- parallel runs: one run-state per task under .claude/qa-runs/, each guards its own branch ---
 proj="$tmp/proj"; mkdir -p "$proj/.claude/qa-runs"
 rc_proj() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$2" | env -u QA_RUN_STATE CLAUDE_PROJECT_DIR="$proj" bash "$GATE" >/dev/null 2>&1; echo "$?"; }
@@ -352,5 +379,14 @@ assert_eq "legacy qa-run.json still counts next to qa-runs/ -> BLOCK (2)" "2" "$
 rm "$proj/.claude/qa-run.json"
 
 rm -rf "$tmp"
+# --- planning runs, --check ---
+tmp="$(mktemp -d)"
+printf '{"schemaVersion":1,"status":"planning","branch":"","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
+assert_eq "planning run with no known branch doesn't block others" "0" "$(rc 'git push origin x' "$tmp/plan.json")"
+printf '{"schemaVersion":1,"status":"planning","branch":"feature/q","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
+assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q' "$tmp/plan.json")"
+bash "$GATE" --check "$tmp/plan.json" </dev/null >/dev/null 2>&1; assert_eq "--check reports a red run whatever the branch" "2" "$?"
+rm -rf "$tmp"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

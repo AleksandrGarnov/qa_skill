@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.2] - 2026-12-23
+
+### Fixed
+- **A light run could finish outside every check.** A real 16-item run wrote its own report, announced GO and
+  never created the run-state, so the merge gate didn't guard the branch and no cost was recorded.
+  `qa-bundle.sh init` now creates the run-state together with the bundle, at the first step; the merge gate
+  guards the branch from then on.
+- **A verdict without green gates.** A new `Stop` hook (`run-finish.sh`) checks the gates when the session ends
+  its turn with a report on disk and sends it back once per round with what is missing. It then records the
+  round's cost, whoever wrote the report. Runs started before this version aren't affected.
+- **A NO-GO didn't stop the merge.** The merge gate only checked that the report was complete. With a NO-GO
+  verdict it now blocks `git merge` of the branch, `gh pr merge` and a push into another branch. Pushing fixes
+  to the branch itself and merging the base branch into it stay allowed.
+
+- **"GO with deferrals" with nothing of the PR deferred.** A real run stayed there for three rounds over two wrong
+  expectations in its checklist and a release step. Only the PR's own open defects and non-critical blocked
+  items lower the verdict now; bugs that exist without the PR, release steps and corrected expectations are
+  recorded separately. An expectation is corrected only on proof from outside the PR (the build without it, the
+  ticket, the user), and a question about it is asked during the run, not left in the report.
+
+### Added
+- Verdict gate `verify-verdict.sh`, run by the merge gate for runs started on this version.
+- `qa-bundle.sh state set <run-state> key=value …` updates the run-state; `finalize-gate.sh --check <run-state>`
+  runs one run's gates by hand.
+
 ## [2.78.1] - 2026-12-23
 
 ### Fixed

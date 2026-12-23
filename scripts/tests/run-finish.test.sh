@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Self-contained tests for run-finish.sh (Stop hook: gates once per round, then the cost row).
+set -uo pipefail
+D="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; pass=0; fail=0
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+has() { if grep -qF -- "$2" <<< "$3"; then echo "ok   - $1"; pass=$((pass+1)); else echo "FAIL - $1"; echo "       want: [$2]"; echo "       got:  [$3]"; fail=$((fail+1)); fi; }
+eq() { if [ "$2" = "$3" ]; then echo "ok   - $1"; pass=$((pass+1)); else echo "FAIL - $1"; echo "       want: [$2]"; echo "       got:  [$3]"; fail=$((fail+1)); fi; }
+
+p="$tmp/my proj"; mkdir -p "$p/.claude/docs"; export QA_COST_LEDGER="$tmp/ledger.md"
+root="$tmp/projects"; pd="$root/$(printf '%s' "$p" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$pd"
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+session() {   # <file> <task named in the invocation>
+  { printf '{"type":"user","timestamp":"%s","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>%s</command-args>"}}\n' "$now" "$2"
+    printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","model":"claude-opus-5-6","usage":{"input_tokens":1000000,"output_tokens":0}}}\n' "$now" "$1"; } > "$pd/$1.jsonl"; }
+session s1 SHOP-1; session other SHOP-2
+fire() { printf '{"hook_event_name":"Stop","cwd":"%s","transcript_path":"%s/%s.jsonl","stop_hook_active":%s,"background_tasks":%s}' "$p" "$pd" "$1" "${2:-false}" "${3:-[]}" | env -u CLAUDE_PROJECT_DIR bash "$D/run-finish.sh"; }
+rows() { grep -c "| shop-1 |" "$tmp/ledger.md" 2>/dev/null; }
+
+eq "no runs -> silent" "" "$(fire s1)"
+b="$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-1 shop-1-r1 feature/a | sed -n 's/^BUNDLE-DIR: //p')"
+eq "no report yet -> silent" "" "$(fire s1)"
+sleep 1; printf '# Report\n**Verdict:** ✅ GO\n' > "$b/report.md"
+eq "agents still working -> silent" "" "$(fire s1 false '[{"id":"1","type":"subagent","status":"running"}]')"
+eq "another task's session -> silent" "" "$(fire other)"
+out="$(fire s1 false '[{"id":"1","type":"shell","status":"running"}]')"
+has "report without gates -> sent back" '"decision": "block"' "$out"
+has "says which gate" "QA GATES RED" "$out"
+has "names the run-state" ".claude/qa-runs/shop-1.json" "$out"
+eq "no cost while the round isn't closed" "" "$(rows)"
+out="$(fire s1 true)"
+has "second stop goes through and records the cost" '"systemMessage": "COST: shop-1 shop-1-r1 · R1 ≈ $4.00' "$out"
+has "verdict taken from the markdown report" "| GO |" "$(cat "$tmp/ledger.md")"
+eq "later turns are silent" "" "$(fire s1)"
+eq "one row" "1" "$(rows)"
+env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" state set "$p/.claude/qa-runs/shop-1.json" currentRound=R2 >/dev/null
+python3 -I -c 'import os,sys; os.utime(sys.argv[1],(1e9,1e9))' "$b/report.md"
+eq "new round, old report -> silent" "" "$(fire s1)"
+python3 -I - "$p/.claude/qa-runs/shop-1.json" <<'PY'
+import json,sys; s=json.load(open(sys.argv[1])); del s['finish']; json.dump(s,open(sys.argv[1],'w'))
+PY
+touch "$b/report.md"; eq "a run started on an older version -> silent" "" "$(fire s1)"
+printf 'not json' | bash "$D/run-finish.sh"; eq "broken input never fails the session" "0" "$?"
+
+# --- a run whose gates are green closes without a reminder ---
+sd="$tmp/scripts"; mkdir -p "$sd"; cp "$D"/*.sh "$sd/"; printf '#!/usr/bin/env bash\nexit 0\n' > "$sd/finalize-gate.sh"
+session s3 SHOP-3
+b3="$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-3 shop-3-r1 feature/c | sed -n 's/^BUNDLE-DIR: //p')"
+sleep 1; echo '{"verdict":"NO-GO"}' > "$b3/report.json"
+out="$(D="$sd"; fire s3)"
+has "green gates -> cost only" '{"systemMessage": "COST: shop-3' "$out"
+echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

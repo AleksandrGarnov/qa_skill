@@ -50,13 +50,62 @@ print_paths() {
   printf 'ARTIFACTS-DIR: %s\n' "$artifacts_dir"
 }
 
+# The run-state exists from the bundle's first minute, not from the freeze: the merge gate, the cost record
+# and the end-of-run check all hang on it, and a real run that skipped the freeze step had none of them.
+project_of() {   # the project whose .claude holds the run-states, from the docs dir
+  case "$1" in
+    */.claude/*) printf '%s\n' "${1%%/.claude/*}" ;;
+    *) printf '%s\n' "${CLAUDE_PROJECT_DIR:-$(git -C "$1" rev-parse --show-toplevel 2>/dev/null || true)}" ;;
+  esac
+}
+write_state() {   # <docs-dir> <task> <run-id> <branch> <paths>
+  local docs_abs proj branch="$4" state found guess=""
+  docs_abs="$(cd "$1" && pwd)"; proj="$(project_of "$docs_abs")"
+  [ -n "$proj" ] || { echo "STATE-SKIPPED: no project dir for $docs_abs (set CLAUDE_PROJECT_DIR)" >&2; return 0; }
+  if [ -z "$branch" ]; then   # not given: the only branch that carries the task key, if there is exactly one
+    found="$(git -C "$proj" for-each-ref --format='%(refname)' refs/heads refs/remotes 2>/dev/null \
+      | sed -E 's#^refs/heads/##; s#^refs/remotes/[^/]+/##' | sort -u \
+      | grep -iE "(^|[^[:alnum:]])$(printf '%s' "$2" | sed -E 's/[^[:alnum:]-]/./g')([^0-9]|\$)" || true)"
+    [ -n "$found" ] && [ "$(wc -l <<< "$found" | tr -d ' ')" = 1 ] && guess="$found"
+  fi
+  state="$(bash "$0" state-path "$proj" "$2")"
+  python3 -I - "$state" "$3" "$branch" "$docs_abs/qa-knowledge.md" "$5" "$guess" <<'PY' || return 1
+import json, os, re, sys, time
+state_path, run_id, branch, knowledge, paths, guess = sys.argv[1:]
+p = dict(l.split(': ', 1) for l in paths.splitlines() if ': ' in l)
+try:
+    old = json.load(open(state_path, encoding='utf-8'))
+except (OSError, ValueError):
+    old = {}
+if old.get('bundleDir') == p['BUNDLE-DIR']:
+    if (branch or guess) and not old.get('branch'):
+        old['branch'] = branch or guess
+        json.dump(old, open(state_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+    raise SystemExit(0)
+m = re.search(r'(?:^|[^a-z0-9])r(\d+)(?![a-z0-9])', run_id.lower())
+new = {
+    'schemaVersion': 1, 'runId': run_id, 'status': 'planning', 'branch': branch or old.get('branch') or guess,
+    'bundleDir': p['BUNDLE-DIR'], 'manifest': p['MANIFEST-MD'], 'manifestMd': p['MANIFEST-MD'], 'manifestJson': p['MANIFEST-JSON'],
+    'report': p['REPORT-MD'], 'reportMd': p['REPORT-MD'], 'reportJson': p['REPORT-JSON'], 'artifactsIndexJson': p['ARTIFACTS-JSON'],
+    'surfaces': p['SURFACES'], 'knowledge': knowledge if os.path.isfile(knowledge) else '', 'journal': p['JOURNAL-MD'],
+    'stand': p['STAND-JSON'], 'finish': os.path.join(p['GATES-DIR'], 'finish.json'),
+    'currentRound': 'R' + (m.group(1) if m else '1'), 'roundStartedAt': int(time.time()),
+    'gates': dict.fromkeys(('context', 'coverage', 'report', 'evidence', 'gap', 'learned'), 'pending'),
+}
+os.makedirs(os.path.dirname(state_path), exist_ok=True)
+with open(state_path, 'w', encoding='utf-8') as f:
+    json.dump(new, f, ensure_ascii=False, indent=2); f.write('\n')
+PY
+  printf 'RUN-STATE: %s\n' "$state"
+}
+
 case "$cmd" in
   init)
     docs_dir="${2:-}"
     task_id="${3:-}"
-    run_id="${4:-}"
+    run_id="${4:-}"; branch="${5:-}"
     [ -n "$docs_dir" ] && [ -n "$task_id" ] && [ -n "$run_id" ] || {
-      echo "usage: qa-bundle.sh init <docs-dir> <task-id> <run-id>" >&2
+      echo "usage: qa-bundle.sh init <docs-dir> <task-id> <run-id> [branch]" >&2
       exit 2
     }
     mkdir -p "$docs_dir" || exit 1
@@ -75,6 +124,7 @@ case "$cmd" in
     fi
     paths="$(print_paths "$docs_dir" "$task_id" "$run_id")" || exit 1
     bundle_dir="$(printf '%s\n' "$paths" | sed -n 's/^BUNDLE-DIR: //p')"
+    [ -d "$bundle_dir" ] && fresh=0 || fresh=1
     artifacts_json="$(printf '%s\n' "$paths" | sed -n 's/^ARTIFACTS-JSON: //p')"
     gates_dir="$(printf '%s\n' "$paths" | sed -n 's/^GATES-DIR: //p')"
     artifacts_dir="$(printf '%s\n' "$paths" | sed -n 's/^ARTIFACTS-DIR: //p')"
@@ -88,6 +138,14 @@ case "$cmd" in
       printf '# Run journal — %s / %s\n## Resume here\n<round · last completed step/item · next step · what it waits on>\n## Left on stand\n| What | Where / id | Created (step / item) | Status |\n|---|---|---|---|\n## Log (append-only, UTC)\n' "$task_id" "$run_id" > "$journal_md"
     fi
     printf '%s\n' "$paths"
+    # A finished run's old bundle, opened again, never takes the task's state back from a newer run.
+    proj="$(project_of "$(cd "$docs_dir" && pwd)")"
+    proj_state="${proj:+$(bash "$0" state-path "$proj" "$task_id")}"
+    if [ "$fresh" = 1 ] || [ -z "$proj_state" ] || [ ! -f "$proj_state" ] || grep -qF "\"$bundle_dir\"" "$proj_state"; then
+      write_state "$docs_dir" "$task_id" "$run_id" "$branch" "$paths" || exit 1
+    else
+      echo "STATE-KEPT: $proj_state belongs to another run of this task — not replaced (this bundle existed before)" >&2
+    fi
     ;;
   paths)
     docs_dir="${2:-}"
@@ -131,8 +189,36 @@ if missing_gates:
 print('STATE-OK: active run-state is complete')
 PY
         ;;
+      set)
+        # state set <run-state> key=value …  — status, branch, currentRound, verdict, surfaces, knowledge,
+        # gates.<name>. A new currentRound also restarts the round's clock.
+        state_file="${3:-}"
+        [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
+        shift 3
+        python3 -I - "$state_file" "$@" <<'PY'
+import json, os, sys, time
+path, pairs = sys.argv[1], sys.argv[2:]
+state = json.load(open(path, encoding='utf-8'))
+for pair in pairs:
+    key, eq, value = pair.partition('=')
+    top, _, name = key.partition('.')
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge') or (top == 'gates' and name)):
+        print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
+    if key == 'currentRound' and value != state.get('currentRound'):
+        state['roundStartedAt'] = int(time.time())
+    if top == 'gates':
+        state.setdefault('gates', {})[name] = value
+    else:
+        state[key] = value
+tmp = path + '.tmp'
+with open(tmp, 'w', encoding='utf-8') as f:
+    json.dump(state, f, ensure_ascii=False, indent=2); f.write('\n')
+os.replace(tmp, path)
+print('STATE-SET: ' + ' '.join(pairs))
+PY
+        ;;
       *)
-        echo "usage: qa-bundle.sh state validate <qa-run.json>" >&2
+        echo "usage: qa-bundle.sh state validate|set <run-state> …" >&2
         exit 2
         ;;
     esac

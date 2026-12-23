@@ -40,13 +40,20 @@
 #     "gates": {"context":"pending|green|red", ...}
 #   }
 #
+# A complete report isn't permission: with green gates and a NO-GO verdict, taking the branch into another one
+# (git merge, gh pr merge, push HEAD:<other>) is blocked; pushing fixes to the branch itself is not.
+#
 # Exit: 0 = allow (not our concern / gates green) · 2 = BLOCK (gates red / report missing mid-run).
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# --check <run-state>: run one run's gates outside a hook (run-finish.sh), whatever the branch. Same exits.
+check=""
+if [ "${1:-}" = "--check" ]; then check="${2:?usage: finalize-gate.sh --check <run-state>}"; fi
+
 # --- read the PreToolUse event ---
-input="$(cat 2>/dev/null || true)"
+input="$([ -n "$check" ] || cat 2>/dev/null || true)"
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
 cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 
@@ -55,7 +62,7 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 # `gh pr merge`. Anything else: allow.
 git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]]|$)'
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
-grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
+[ -n "$check" ] || grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 
 # --- locate the QA run-states ---
 # One run-state per task: $proj/.claude/qa-runs/<task>.json, so several QA runs (one per session) can
@@ -64,7 +71,9 @@ grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 # isn't green blocks.
 proj="${CLAUDE_PROJECT_DIR:-${cwd:-$PWD}}"
 states=()
-if [ -n "${QA_RUN_STATE:-}" ]; then
+if [ -n "$check" ]; then
+  states+=("$check")
+elif [ -n "${QA_RUN_STATE:-}" ]; then
   [ -f "$QA_RUN_STATE" ] && states+=("$QA_RUN_STATE")
 else
   [ -f "$proj/.claude/qa-run.json" ] && states+=("$proj/.claude/qa-run.json")
@@ -73,6 +82,29 @@ fi
 
 # No QA run in progress -> this hook is a QA gate, not a general merge policy. Allow.
 [ "${#states[@]}" -gt 0 ] || exit 0
+
+# The round's verdict word (GO / NO-GO) from report.json, else from the markdown report's verdict block.
+verdict_of() {   # <report.json> <report.md>
+  local v=""
+  [ -n "$1" ] && [ -f "$1" ] && v="$(jq -r '.verdict | if type == "object" then ((.label // .value // "") | tostring) else (. // "") end' "$1" 2>/dev/null || true)"
+  [ -n "$v" ] || v="$(awk '/^\*\*(Verdict|Вердикт):?\*\*/ {line=$0; exit} /^##+ +(Verdict|Вердикт)/ {n=4} n>0 {block=block $0 "\n"; n--} END {print (line != "" ? line : block)}' "$2" 2>/dev/null)"
+  v="$(printf '%s' "$v" | tr '[:lower:]_' '[:upper:]-')"
+  [[ "$v" =~ (^|[^A-Z])(NO[-\ ]?GO|GO)([^A-Z]|$) ]] && printf '%s\n' "${BASH_REMATCH[2]}"
+}
+# Does the command take the QA branch INTO another one? After a NO-GO that is what must not happen; pushing
+# fixes to the branch itself, or merging the base branch into it, is how the next round gets there.
+lands_branch() {   # <qa-branch> <current-branch>
+  grep -qE "$gh_pr_merge" <<< "$cmd" && return 0
+  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]]|$)' <<< "$cmd"; then
+    [ -n "$1" ] && [ "$1" = "$2" ] && ! grep -qF -- "$1" <<< "$cmd" && ! grep -qE '(checkout|switch)[[:space:]]' <<< "$cmd" || return 0
+  fi
+  local dst
+  while IFS= read -r dst; do
+    dst="${dst#*:}"; dst="${dst#refs/heads/}"
+    [ -n "$dst" ] && [ "$dst" != "$1" ] && return 0
+  done < <(tr '[:space:]' '\n' <<< "$cmd" | awk -v b="$1" '{t=$0; gsub(/["'"'"'+]/,"",t)} index(t,"HEAD:")==1 || (b!="" && index(t,b ":")==1) || (b!="" && index(t,"refs/heads/" b ":")==1) {print t}')
+  return 1
+}
 
 check_state() {
   local state="$1"
@@ -104,12 +136,16 @@ check_state() {
   else
     cur_branch="$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   fi
-  if [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
+  # A run still planning whose branch isn't known yet can't say which push is its own — don't block everyone's.
+  if [ -z "$check" ] && [ -z "$state_branch" ] && [ "$(jq -r '.status // empty' "$state" 2>/dev/null)" = "planning" ]; then
+    exit 0
+  fi
+  if [ -z "$check" ] && [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
      && ! grep -qF "$state_branch" <<< "$cmd"; then
     exit 0   # operating on a different branch than this QA run — not our concern
   fi
 
-  block() { echo "⛔ MERGE BLOCKED by QA gate: $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
+  block() { echo "⛔ $([ -n "$check" ] && echo "QA GATES RED" || echo "MERGE BLOCKED by QA gate"): $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
 
   [ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"
   [ -n "$report" ] && [ -f "$report" ] || block "QA run on branch '${state_branch:-?}' has no test report yet (you are on '${cur_branch:-?}') — finish it, or clear $state if that run was abandoned"
@@ -163,11 +199,21 @@ check_state() {
     "$here/verify-stand.sh" "$state" >/dev/null 2>&1 || fails="$fails STAND"
   fi
 
-  if [ -n "$fails" ]; then
-    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, or a build/login that wasn't checked). Fix and re-verify before merging."
+  # Verdict gate — runs started on 2.78.2 or later (their run-state declares `finish`).
+  finish="$(jq -r '.finish // empty' "$state" 2>/dev/null || true)"
+  if [ -n "$finish" ]; then
+    "$here/verify-verdict.sh" "$state" >/dev/null 2>&1 || fails="$fails VERDICT"
   fi
 
-  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  if [ -n "$fails" ]; then
+    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, a build/login that wasn't checked, or a verdict its records don't support). Fix and re-verify before merging."
+  fi
+
+  if [ -z "$check" ] && [[ "$(verdict_of "$report_json" "$report")" == NO* ]] && lands_branch "$state_branch" "$cur_branch"; then
+    block "the verdict of this QA run is NO-GO — fix the findings and re-test (pushing fixes to '${state_branch:-the branch}' is allowed). Merging anyway is the user's decision: they do it themselves, in their own terminal or on GitHub"
+  fi
+
+  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
   exit 0
 }
 
