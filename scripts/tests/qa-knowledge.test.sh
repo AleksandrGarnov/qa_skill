@@ -19,12 +19,12 @@ $QK add "$f" "Wallet" "concurrency / in-the-window" "state-transition all-transi
 $QK add "$f" "Nova lens" "null render 500" "boundary (null!=0)" 2 "PAY-1-BUG-02" >/dev/null
 rows="$($QK list "$f")"
 [ "$(printf '%s\n' "$rows" | grep -c .)" = "2" ] && ok "two rows stored" || bad "row count" "$rows"
-printf '%s\n' "$rows" | grep -q 'Wallet.*concurrency.*state-transition' && ok "row content intact" || bad "content" "$rows"
+grep -q 'Wallet.*concurrency.*state-transition' <<< "$rows" && ok "row content intact" || bad "content" "$rows"
 
 # match on component keyword
 m="$($QK match "$f" wallet)"
-printf '%s\n' "$m" | grep -q 'Wallet' && ok "match 'wallet' finds Wallet row" || bad "match wallet" "$m"
-printf '%s\n' "$m" | grep -q 'Nova' && bad "match should not include Nova" "$m" || ok "match 'wallet' excludes Nova"
+grep -q 'Wallet' <<< "$m" && ok "match 'wallet' finds Wallet row" || bad "match wallet" "$m"
+grep -q 'Nova' <<< "$m" && bad "match should not include Nova" "$m" || ok "match 'wallet' excludes Nova"
 
 # match is component-only: a keyword that only appears in the risk/technique column must NOT match
 mb="$($QK match "$f" boundary)"

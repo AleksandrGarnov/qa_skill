@@ -21,20 +21,20 @@ printf 'see ticket QA-9801 for context\n' > "$docs/report-OTHER-2.md"  # content
 printf 'unrelated notes\n' > "$docs/random.md"                     # no match
 
 out="$("$PT" "$docs" QA-9801 2>/dev/null)"
-assert_eq "reports PRIOR-DOCS header" "yes" "$(printf '%s' "$out" | grep -q '^PRIOR-DOCS' && echo yes || echo no)"
-assert_eq "finds filename match"      "yes" "$(printf '%s' "$out" | grep -q 'checklist-QA-9801' && echo yes || echo no)"
-assert_eq "finds content match"       "yes" "$(printf '%s' "$out" | grep -q 'report-OTHER-2'   && echo yes || echo no)"
-assert_eq "excludes non-match"        "no"  "$(printf '%s' "$out" | grep -q 'random.md'         && echo yes || echo no)"
+assert_eq "reports PRIOR-DOCS header" "yes" "$(grep -q '^PRIOR-DOCS' <<< "$out" && echo yes || echo no)"
+assert_eq "finds filename match"      "yes" "$(grep -q 'checklist-QA-9801' <<< "$out" && echo yes || echo no)"
+assert_eq "finds content match"       "yes" "$(grep -q 'report-OTHER-2' <<< "$out"   && echo yes || echo no)"
+assert_eq "excludes non-match"        "no"  "$(grep -q 'random.md' <<< "$out"         && echo yes || echo no)"
 
 # no match -> NONE
 assert_eq "no prior doc -> NONE" "NONE" "$("$PT" "$docs" ZZ-0000 2>/dev/null)"
 
 # missing docs dir -> DOCS-PATH-MISSING (not silently NONE)
 miss_out="$("$PT" "$docs/nope-subdir" QA-9801 2>/dev/null)"
-assert_eq "missing dir -> DOCS-PATH-MISSING" "yes" "$(printf '%s' "$miss_out" | grep -q '^DOCS-PATH-MISSING' && echo yes || echo no)"
+assert_eq "missing dir -> DOCS-PATH-MISSING" "yes" "$(grep -q '^DOCS-PATH-MISSING' <<< "$miss_out" && echo yes || echo no)"
 
 # case-insensitive key match
-assert_eq "case-insensitive key" "yes" "$("$PT" "$docs" qa-9801 2>/dev/null | grep -q 'checklist-QA-9801' && echo yes || echo no)"
+assert_eq "case-insensitive key" "yes" "$(grep -q 'checklist-QA-9801' <<< "$("$PT" "$docs" qa-9801 2>/dev/null)" && echo yes || echo no)"
 
 rm -rf "$docs"
 echo "---"; echo "passed: $pass, failed: $fail"

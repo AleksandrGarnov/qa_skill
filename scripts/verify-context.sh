@@ -60,7 +60,7 @@ if [ -z "$p" ]; then fail "guideline 4: no Prior tests block — run prior-tests
 else
   phas="${p%%$'\t'*}"; pbody="${p#*$'\t'}"
   if [ "$phas" != "1" ]; then fail "guideline 4: Prior tests block is empty"
-  elif ! printf '%s' "$pbody" | grep -qiE 'FRESH|RE-TEST'; then fail "guideline 4: Prior tests block must state FRESH or RE-TEST (run prior-tests.sh; a re-test builds on the old docs)"; fi
+  elif ! grep -qiE 'FRESH|RE-TEST' <<< "$pbody"; then fail "guideline 4: Prior tests block must state FRESH or RE-TEST (run prior-tests.sh; a re-test builds on the old docs)"; fi
 fi
 
 # Guideline 2 — Research (Exa) present (findings, or an explicit skip)

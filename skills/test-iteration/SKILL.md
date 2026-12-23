@@ -43,14 +43,14 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 - **Raw outputs stay in the bundle** (`capture.sh`); replies quote proving lines and artifact ids, ≤ ~4 KB (executor ≤ ~6 KB).
 - A project's `CLAUDE.md` may set other caps; pass them in the prompt — the agent's `maxTurns` is the ceiling.
 
-**Cost is the operator's, not the task's.** After every verdict the main session runs `run-cost.sh record` (phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
+**Cost is the operator's, not the task's.** When the reporter finishes with a verdict, a hook runs `run-cost.sh` (the main session repeats it with `--once`, phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
 
 ## Time budget (light ≤ 15 min · normal ≤ 30 · complex ≤ 40)
 
 The user's limit, from invocation to verdict: **15 minutes for a light task** (≤ 8 items in one journey — the size the main session runs itself, no executor batches), **30 for a normal one**, **40 for a complex one** (> 40 items or several services). Name the tier in one line at the freeze. Real runs took 85–104 minutes when work that could run in parallel ran in a line. So:
 - **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min). The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
 - **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands; the checklist is drafted while the adversary runs.
-- **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once; each batch's blind re-run starts when the batch returns.
+- **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once (2 on a shared stand — phase 2); each batch's blind re-run starts when the batch returns.
 - **Phase 3 ≤ 6 min:** the reporter.
 - **Parallel unless blocked.** Everything that doesn't need another step's result runs at the same time; only a real dependency makes a step wait — and it waits only for what it needs:
 
@@ -61,7 +61,7 @@ The user's limit, from invocation to verdict: **15 minutes for a light task** (�
   | checklist draft (5–6) | the brief | the adversary; its attacks are folded in when they land |
   | completeness review (6.5) | the draft | — |
   | freeze (7) | 6.5 | — |
-  | executor batches (8) | the freeze | each other (up to 4); a batch changing shared settings waits for the others |
+  | executor batches (8) | the freeze | each other (up to 4; 2 on a shared stand); a batch changing shared settings waits for the others |
   | blind re-run (8.5) of a batch | that batch | the remaining batches |
   | closing build check (8.6) | all batches + their re-runs | — |
   | reporter (9) | the closing build check | — |

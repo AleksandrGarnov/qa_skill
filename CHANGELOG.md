@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.1] - 2026-12-23
+
+### Fixed
+- **The merge gate could let a push through** when the command had many lines, and `verify-deploy.sh` could
+  report a wrong build on a long version page: `… | grep -q` under `pipefail` fails when grep stops reading
+  at the first match. All gate scripts now read without a pipe.
+- **The stand gate accepted checks made after the fact.** A real run started its items without the login
+  check; the gate would have been satisfied by a probe recorded at the end. Build and login checks must now
+  precede the evidence they vouch for; items captured earlier are re-run.
+- **An old output could pass as fresh evidence.** Saving a finished output with `capture.sh … -- cat result.out`
+  gave it the time of the copy, so checks made after the fact still passed. The artifact now records when the
+  file was written, and the stand gate goes by that time.
+- **A harness could write to shared data.** Isolation (own schema, key prefix, rollback) must now be proven with
+  marker rows before anything else is written through it; in a real run it silently didn't hold behind a
+  connection pooler. This is an instruction, not a gate.
+- **The run's cost went missing** when the session forgot the last step. A `SubagentStop` hook now records it
+  as soon as the reporter finishes with a verdict; `record --once` never adds a second row for the same report.
+- **Wrong cost and duration.** Claude Opus 5.6 and Sonnet 5.6 were priced as Opus 5 and Sonnet 5, Opus 4.x and
+  others weren't priced; models now match by exact name. A round's duration no longer includes the time since
+  the previous round's verdict.
+- **Runs could starve a shared stand.** At most 2 batches at once on a stand other people use (4 on your own),
+  one at a time after the first 502/503/504.
+- **A dead login could hide among users sharing one role name.** One `authRole` name now means one account;
+  an item that runs as several logins lists them, and its `httpStatus` is given per login.
+
 ## [2.78.0] - 2026-12-23
 
 ### Added

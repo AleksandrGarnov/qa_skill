@@ -33,7 +33,7 @@ if [ -z "$pt" ]; then
   fail "Prior-test basis line missing"
 else
   ctx="$(sed -n "${pt},$((pt+5))p" "$f")"
-  printf '%s' "$ctx" | grep -qE "$BASIS_VAL_RE" || fail "Prior-test basis not filled (no FRESH / RE-TEST value)"
+  grep -qE "$BASIS_VAL_RE" <<< "$ctx" || fail "Prior-test basis not filled (no FRESH / RE-TEST value)"
 fi
 
 # 2) Checklist results table: every data row must have a complete execution record —
@@ -120,8 +120,8 @@ else
   vctx="$(grep -E 'GO|✅|⛔|⚠' "$f")"
 fi
 # clean GO = a GO token present AND no NO-GO / deferrals / exploratory qualifier nearby.
-if printf '%s' "$vctx" | grep -qE '(^|[^A-Z-])GO([^A-Z]|$)|✅' \
-   && ! printf '%s' "$vctx" | grep -qiE 'NO-?GO|WITH DEFERRALS|deferral|exploratory'; then
+if grep -qE '(^|[^A-Z-])GO([^A-Z]|$)|✅' <<< "$vctx" \
+   && ! grep -qiE 'NO-?GO|WITH DEFERRALS|deferral|exploratory' <<< "$vctx"; then
   notrun="$(awk -v R="$RESULTS_RE" -v NE="$NOTEXEC_RE" '
     $0 ~ ("^## +(" R ")") {insec=1; seen=0; next}
     insec && /^## / {insec=0}

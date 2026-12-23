@@ -7,10 +7,15 @@
 #          - if the build changed after the start: report.json `buildChange` accounts for every passing
 #            item — in `rerunItemIds` (with an artifact captured on the new build) or in `unaffected`
 #            [{itemId, reason}];
-#   login  - every manifest item names an `authRole` ("none" = anonymous) and each role has an OK start probe;
-#          - passing `api-response` rows of a role carry `httpStatus` (number or list), and they aren't ALL
+#   login  - every manifest item names its `authRole` (a name, a list of names, or "none" = anonymous) and
+#            each one has an OK start probe;
+#          - passing `api-response` rows carry `httpStatus` (number or list; for an item with several logins
+#            an object {role: number or list}), and one role's codes aren't ALL
 #            4xx — a dead login passes every "must be refused" item. A role that is only ever refused by
-#            design needs an OK end probe made after the last artifact.
+#            design needs an OK end probe made after the last artifact;
+#   order  - both start checks come before the evidence they vouch for: an artifact cited by a passing row
+#            and captured earlier proves nothing about the build or login it ran on. An output saved to a file
+#            and registered later counts from when the file was written (`producedAt`, set by capture.sh).
 #
 # Usage: verify-stand.sh <run-state.json>
 # Output: STAND-OK (exit 0) or a list of violations (exit 1).
@@ -38,7 +43,8 @@ artifacts = load(state.get('artifactsIndexJson'), 'artifacts.json').get('artifac
 rnd = str(state.get('currentRound') or '')
 fails = []
 
-captured = {str(a.get('id')): a.get('capturedAt') or '' for a in artifacts}
+# producedAt: capture.sh saved an output made earlier — it proves what the stand did then, not at the copy
+captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts}
 last_capture = max(captured.values(), default='')
 items = {str(i.get('id')): i for i in manifest.get('items') or []}
 passed = {}
@@ -49,6 +55,13 @@ for r in report.get('results') or []:
     passed.pop(iid, None)
     if str(r.get('result', '')).strip().lower() == 'pass':
         passed[iid] = r
+
+def refs_of(row):
+    return [str(r) for r in list(row.get('artifactRefs') or []) + ([row['artifactRef']] if row.get('artifactRef') else [])]
+
+def captured_before(iids, moment):
+    """Passing items citing evidence captured before `moment`."""
+    return [i for i in iids if i in passed and any(captured.get(r) and captured[r] < moment for r in refs_of(passed[i]))]
 
 # --- build ---
 services = {}
@@ -64,6 +77,9 @@ for name, recs in services.items():
         fails.append(f'service {name}: no OK start check — the tested build is unknown')
         continue
     first, start, end = recs[starts[0]], recs[starts[-1]], recs[-1]
+    early = captured_before(items, first.get('checkedAt', ''))
+    if early:
+        fails.append(f'service {name}: evidence captured before the first OK start check — re-run after it: {", ".join(early)}')
     if end.get('phase') != 'end' or end.get('status') != 'ok':
         fails.append(f'service {name}: the last check is {end.get("phase")}/{end.get("status")} — the round must close with an OK end check')
     elif end.get('build') != start.get('build'):
@@ -82,8 +98,7 @@ if restarted_at:
     unaffected = {str(u.get('itemId')): str(u.get('reason') or '').strip() for u in change.get('unaffected') or []}
     for iid, row in passed.items():
         if iid in rerun:
-            refs = list(row.get('artifactRefs') or []) + ([row['artifactRef']] if row.get('artifactRef') else [])
-            if not any(captured.get(str(ref), '') >= restarted_at for ref in refs):
+            if not any(captured.get(ref, '') >= restarted_at for ref in refs_of(row)):
                 fails.append(f'item {iid}: marked re-run after the build change, but no artifact was captured on the new build')
         elif not unaffected.get(iid):
             fails.append(f'item {iid}: the build changed during the round — re-run it or list it in buildChange.unaffected with a reason')
@@ -92,28 +107,39 @@ if restarted_at:
 probes = [r for r in stand.get('auth') or [] if r.get('round') == rnd]
 roles = {}
 for iid, item in items.items():
-    role = str(item.get('authRole') or '').strip()
-    if not role:
-        fails.append(f'item {iid}: no authRole in manifest.json (the role it runs as, or "none")')
-    elif role.lower() != 'none':
+    raw = item.get('authRole')
+    names = [str(n or '').strip() for n in (raw if isinstance(raw, list) else [raw])]
+    if not names or not all(names):
+        fails.append(f'item {iid}: no authRole in manifest.json (the login it runs as, or "none")')
+        continue
+    item['_roles'] = [n for n in dict.fromkeys(names) if n.lower() != 'none']
+    for role in item['_roles']:
         roles.setdefault(role, []).append(iid)
 for role, ids in roles.items():
     start = [p for p in probes if p.get('role') == role and p.get('phase') == 'start']
     if not start or start[-1].get('status') != 'ok':
         fails.append(f'role {role}: no OK login probe for round {rnd} — auth-probe.sh --role {role}')
+    good = [p.get('checkedAt', '') for p in start if p.get('status') == 'ok']
+    early = captured_before(ids, good[0]) if good else []
+    if early:
+        fails.append(f'role {role}: evidence captured before the login was proven — re-run after the probe: {", ".join(early)}')
     codes, missing = [], []
     for iid in ids:
         row = passed.get(iid)
         if not row or row.get('evidenceType') != 'api-response':
             continue
         raw = row.get('httpStatus')
+        if isinstance(raw, dict):
+            raw = raw.get(role)
+        elif len(items[iid]['_roles']) > 1:
+            raw = None   # one flat list would let a dead login hide behind a healthy one
         got = [c for c in (raw if isinstance(raw, list) else [raw]) if isinstance(c, int) and not isinstance(c, bool)]
         if got:
             codes += got
         else:
             missing.append(iid)
     if missing:
-        fails.append(f'role {role}: api-response pass without httpStatus: {", ".join(missing)}')
+        fails.append(f'role {role}: api-response pass without httpStatus for this login: {", ".join(missing)}')
     if codes and all(400 <= c < 500 for c in codes):
         alive = any(p.get('role') == role and p.get('phase') == 'end' and p.get('status') == 'ok'
                     and p.get('checkedAt', '') >= last_capture for p in probes)

@@ -15,6 +15,9 @@
 # Output: `ARTIFACT: <id> · <path> · exit <rc> · <lines> lines / <bytes> bytes`, the short view, and
 # `… N more lines in <path>` when truncated. The artifact is registered in <bundle>/artifacts.json
 # (id, path, kind, command, exitCode, capturedAt, bytes) so report.json can cite it by id.
+# Saving an output made earlier (`cat result.out`, also inside bash -c) adds `producedAt`, the oldest such file's
+# modification time, and prints a PRODUCED line: the stand gate counts the evidence from then, not from the copy.
+# Files tracked by git are source, not output, and don't count.
 # Exit: the command's own exit code; 2 on a usage error or an artifact id that already exists.
 set -uo pipefail
 
@@ -57,13 +60,69 @@ lines="$(wc -l < "$out" | tr -d ' ')"
 [ -s "$out" ] && [ -n "$(tail -c1 "$out")" ] && lines=$((lines+1))   # count a last line without newline
 bytes="$(wc -c < "$out" | tr -d ' ')"
 
-python3 -I - "$index" "$id" "$out" "$kind" "$rc" "$bytes" "$*" <<'PY' || { echo "capture.sh: could not register the artifact in $index" >&2; exit 2; }
-import json, sys, os, tempfile, datetime
+python3 -I - "$index" "$id" "$out" "$kind" "$rc" "$bytes" "$*" "$@" <<'PY' || { echo "capture.sh: could not register the artifact in $index" >&2; exit 2; }
+import json, sys, os, tempfile, datetime, glob, shlex, subprocess
+VIEWERS = {'cat', 'head', 'tail', 'grep', 'egrep', 'rg', 'jq', 'sed', 'awk', 'cut', 'sort'}
+NEUTRAL = {'echo', 'printf', 'true', ':'}
+
+def saved_files(argv):
+    """Local files a command only prints; [] when any part of it does something else (a real run)."""
+    if len(argv) >= 3 and os.path.basename(argv[0]) in ('bash', 'sh', 'zsh') and argv[1] in ('-c', '-lc'):
+        try:
+            lex = shlex.shlex(argv[2].replace('\n', ' ; '), posix=True, punctuation_chars=True)
+            lex.whitespace_split = True
+            tokens = list(lex)
+        except ValueError:
+            return []
+    else:
+        tokens = list(argv)
+        if any(set(t) <= set('();<>|&') for t in tokens if t):
+            return []
+    parts, skip = [[]], False
+    for t in tokens:
+        if skip:
+            skip = False
+        elif t and set(t) <= set('();<>|&'):
+            if '>' in t:
+                skip = True            # a redirect's target isn't input
+            elif '<' not in t:
+                parts.append([])
+        else:
+            parts[-1].append(t)
+    cwd, files = os.getcwd(), []
+    for part in filter(None, parts):
+        name = os.path.basename(part[0])
+        if name == 'cd' and len(part) == 2:
+            cwd = os.path.join(cwd, os.path.expanduser(part[1]))
+        elif name in VIEWERS:
+            for arg in part[1:]:
+                path = os.path.join(cwd, os.path.expanduser(arg))
+                files += [f for f in ([path] if os.path.isfile(path) else glob.glob(path)) if os.path.isfile(f)]
+        elif name not in NEUTRAL:
+            return []
+    return files
+
+def tracked(path):
+    try:
+        return subprocess.run(['git', '-C', os.path.dirname(path) or '.', 'ls-files', '--error-unmatch', '--', os.path.basename(path)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+def stamp(t):
+    return t.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
 index, aid, path, kind, rc, size, cmd = sys.argv[1:8]
 data = json.load(open(index, encoding='utf-8'))
+now = datetime.datetime.now(datetime.timezone.utc)
+produced = [os.path.getmtime(f) for f in saved_files(sys.argv[8:]) if not tracked(f)]
+extra = {}
+if produced and now.timestamp() - min(produced) > 5:
+    extra['producedAt'] = stamp(datetime.datetime.fromtimestamp(min(produced), datetime.timezone.utc))
+    print(f"PRODUCED: {extra['producedAt']} — an output saved earlier; as evidence it counts from then, not from now")
 data.setdefault('artifacts', []).append({
     'id': aid, 'path': path, 'kind': kind, 'command': cmd, 'exitCode': int(rc),
-    'capturedAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'bytes': int(size),
+    'capturedAt': stamp(now), 'bytes': int(size), **extra,
 })
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(index))
 with os.fdopen(fd, 'w', encoding='utf-8') as f:

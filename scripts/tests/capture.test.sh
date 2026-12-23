@@ -12,7 +12,7 @@ assert_eq() {
 }
 assert_match() {
   local desc="$1" pattern="$2" actual="$3"
-  if printf '%s' "$actual" | grep -Eq -- "$pattern"; then echo "ok   - $desc"; pass=$((pass+1))
+  if grep -Eq -- "$pattern" <<< "$actual"; then echo "ok   - $desc"; pass=$((pass+1))
   else echo "FAIL - $desc"; echo "       pattern:  [$pattern]"; echo "       actual:   [$actual]"; fail=$((fail+1)); fi
 }
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -32,7 +32,7 @@ assert_eq "artifact registered in artifacts.json" "api-R1-1 api 0" \
 out="$("$CAP" "$b" log-1 --kind logs --grep '^(7|77)$' -- seq 1 100)"
 assert_match "grep prints the match count" "MATCHES: 2" "$out"
 assert_match "grep prints numbered matching lines" "^77:77$" "$out"
-if printf '%s' "$out" | grep -qx '5'; then echo "FAIL - grep hides non-matching lines"; fail=$((fail+1)); else echo "ok   - grep hides non-matching lines"; pass=$((pass+1)); fi
+if grep -qx '5' <<< "$out"; then echo "FAIL - grep hides non-matching lines"; fail=$((fail+1)); else echo "ok   - grep hides non-matching lines"; pass=$((pass+1)); fi
 
 # one huge line (minified JSON) is clipped to --width
 out="$("$CAP" "$b" body-1 --kind api --width 20 -- python3 -I -c 'print("{\"a\":\"" + "x"*5000 + "\"}")')"
@@ -49,6 +49,23 @@ assert_eq "stderr captured into the artifact" "boom" "$(cat "$b/artifacts/notes/
 assert_eq "duplicate artifact id refused (exit 2)" "2" "$rc"
 assert_eq "original artifact untouched" "100" "$(wc -l < "$b/artifacts/api/api-R1-1.txt" | tr -d ' ')"
 assert_eq "index holds 4 artifacts" "4" "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["artifacts"]))' "$b/artifacts.json")"
+
+# saving an output made earlier: producedAt is the file's time
+o="$tmp/work dir"; mkdir -p "$o"; echo old > "$o/o_1.out"; echo new > "$o/o_2.out"; echo 'print(1)' > "$o/run.py"
+TZ=UTC touch -t 202601011000 "$o/o_1.out" "$o/run.py"
+produced() { "$CAP" "$b" "$@" >/dev/null 2>&1; python3 -I -c 'import json,sys; print(next(x for x in json.load(open(sys.argv[1]))["artifacts"] if x["id"]==sys.argv[2]).get("producedAt","none"))' "$b/artifacts.json" "$1"; }
+old="2026-01-01T10:00:00Z"
+assert_eq "cat of a saved output" "$old" "$(produced p1 -- cat "$o/o_1.out")"
+assert_eq "several files -> the oldest" "$old" "$(produced p2 -- cat "$o/o_2.out" "$o/o_1.out")"
+assert_eq "inside bash -c, with cd, a glob and a pipe" "$old" "$(produced p3 -- bash -c "cd '$o'; echo ==; cat o_*.out | grep -v zzz 2>&1")"
+assert_eq "input redirect" "$old" "$(produced p4 -- bash -c "head -1 < '$o/o_1.out'")"
+assert_eq "a fresh output needs no mark" "none" "$(produced p5 -- cat "$o/o_2.out")"
+assert_eq "a real run fed from an old script" "none" "$(produced p6 -- bash -c "cat '$o/run.py' | python3 -I -")"
+assert_eq "a real run" "none" "$(produced p7 -- python3 -I "$o/run.py")"
+assert_eq "unbalanced quote doesn't break the capture" "none" "$(produced p8 -- bash -c "echo 'x")"
+git -C "$o" init -q; git -C "$o" add run.py
+assert_eq "a file tracked by git is source, not output" "none" "$(produced p9 -- cat "$o/run.py")"
+assert_match "the session is told" "^PRODUCED: $old" "$("$CAP" "$b" p10 -- cat "$o/o_1.out")"
 
 # usage errors
 "$CAP" "$b" x1 >/dev/null 2>&1;                       assert_eq "no command -> exit 2" "2" "$?"

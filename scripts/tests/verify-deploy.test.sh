@@ -41,6 +41,10 @@ assert_eq "unreachable -> exit 1" "1" "$(run_rc "file://$tmp/does-not-exist.json
 printf 'BUILD: DEADBEE' > "$tmp/upper.txt"
 assert_eq "case-insensitive match -> exit 0" "0" "$(run_rc "file://$tmp/upper.txt" "$COMMIT")"
 
+# Case 6: a long page with the commit on its first line (grep -q used to close the pipe early -> false mismatch)
+python3 -I -c 'print("deadbee"); print(("y"*80+"\n")*20000)' > "$tmp/long.txt"
+assert_eq "commit at the top of a long page -> exit 0" "0" "$(run_rc "file://$tmp/long.txt" "$COMMIT")"
+
 # --- recording for the stand gate ---
 b="$tmp/bundle"; mkdir -p "$b"
 rec() { python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["deploy"][-1]; print("/".join(r[k] for k in sys.argv[2:]))' "$b/gates/stand.json" "$@"; }

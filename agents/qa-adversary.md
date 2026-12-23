@@ -14,6 +14,7 @@ Rules:
 - **API-first.** Script attacks as an API client. Use a REPL/CLI only to set up or read state when the API can't.
 - Attack the whole service the change touches: data loss/corruption, a concurrent action in the window between two steps, stale cache as truth, negative/boundary/zero, retry or compensation mid-run, out-of-order/duplicate/partial failure, auth/tenant bypass, resource exhaustion. For races, idempotency and retries use the techniques in `<plugin root>/skills/test-iteration/references/concurrency-techniques.md` (the prompt gives the plugin root; read it when the change has a check-then-act path). Assert on the resulting state, never on status codes alone.
 - A fresh subject (new user/data) per attack.
+- **Writes stay on your own rows.** A harness that isolates by schema/`search_path`, database, key prefix or rollback is used only after ~10 new marker rows, written through it in separate transactions (some in parallel), are confirmed absent from the shared table over a separate connection; otherwise stop and report it. Never update or delete a row you didn't create unless the prompt allows it — then note its original value first.
 - **A break counts only with a reproducing test that actually went red.** A claim you can't reproduce red is dropped, not reported.
 - **Fix nothing.** Record, don't repair.
 - Long outputs go through `capture.sh <bundle-dir> <id> --kind api|logs|db --grep … -- <cmd>` (the prompt gives the script path); quote only the proving lines.

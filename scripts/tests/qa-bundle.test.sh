@@ -17,7 +17,7 @@ assert_eq() {
 
 assert_match() {
   local desc="$1" pattern="$2" actual="$3"
-  if printf '%s' "$actual" | grep -Eq "$pattern"; then
+  if grep -Eq "$pattern" <<< "$actual"; then
     echo "ok   - $desc"; pass=$((pass+1))
   else
     echo "FAIL - $desc"; echo "       pattern:  [$pattern]"; echo "       actual:   [$actual]"; fail=$((fail+1))
@@ -117,7 +117,7 @@ assert_match "resume prints run, branch and round" '^RUN: run-01 · branch featu
 assert_match "resume prints the manifest path" "MANIFEST-MD: $manifest_md" "$resume_out"
 assert_match "resume prints the Resume here body" 'next: step 8 item 5' "$resume_out"
 assert_match "resume prints open stand rows" '\| test user \| uid 7 \| 8 / #2 \| open \|' "$resume_out"
-if printf '%s' "$resume_out" | grep -q 'SECRET-LOG-LINE'; then
+if grep -q 'SECRET-LOG-LINE' <<< "$resume_out"; then
   echo "FAIL - resume leaves the append-only log out"; fail=$((fail+1))
 else echo "ok   - resume leaves the append-only log out"; pass=$((pass+1)); fi
 

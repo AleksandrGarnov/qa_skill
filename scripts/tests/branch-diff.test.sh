@@ -39,14 +39,14 @@ printf 'change\n' >> "$w/f.txt"; printf 'x\n' > "$w/new.txt"
 git -C "$w" add .; git -C "$w" commit -q -m "feat: change"
 git -C "$w" push -q -u origin feature 2>/dev/null
 out="$(cd "$w" && "$BD" feature 2>/dev/null)"
-assert_eq "auto-detect base = main" "yes" "$(echo "$out" | grep -q '^base: main' && echo yes || echo no)"
-assert_eq "reports head_commit"     "yes" "$(echo "$out" | grep -q '^head_commit: [0-9a-f]\{40\}' && echo yes || echo no)"
-assert_eq "lists changed file new.txt" "yes" "$(echo "$out" | grep -q 'new.txt' && echo yes || echo no)"
-assert_eq "prints scale summary (M4)" "yes" "$(echo "$out" | grep -q '^scale: files=.*behaviour-surfaces=' && echo yes || echo no)"
+assert_eq "auto-detect base = main" "yes" "$(grep -q '^base: main' <<< "$out" && echo yes || echo no)"
+assert_eq "reports head_commit"     "yes" "$(grep -q '^head_commit: [0-9a-f]\{40\}' <<< "$out" && echo yes || echo no)"
+assert_eq "lists changed file new.txt" "yes" "$(grep -q 'new.txt' <<< "$out" && echo yes || echo no)"
+assert_eq "prints scale summary (M4)" "yes" "$(grep -q '^scale: files=.*behaviour-surfaces=' <<< "$out" && echo yes || echo no)"
 
 # --- Case 2: explicit base argument is honoured ---
 out2="$(cd "$w" && "$BD" feature main 2>/dev/null)"
-assert_eq "explicit base = main" "yes" "$(echo "$out2" | grep -q '^base: main' && echo yes || echo no)"
+assert_eq "explicit base = main" "yes" "$(grep -q '^base: main' <<< "$out2" && echo yes || echo no)"
 
 # --- Case 3: unknown branch -> exit 1 ---
 ( cd "$w" && "$BD" no-such-branch ) >/dev/null 2>&1
@@ -57,7 +57,7 @@ assert_eq "unknown branch -> exit 1" "1" "$?"
 w2="$(setup trunk)"
 git -C "$w2" remote set-head origin -d 2>/dev/null || true
 out3="$(cd "$w2" && "$BD" trunk 2>/dev/null)"
-assert_eq "no base candidate -> UNKNOWN" "yes" "$(echo "$out3" | grep -q '^base: UNKNOWN' && echo yes || echo no)"
+assert_eq "no base candidate -> UNKNOWN" "yes" "$(grep -q '^base: UNKNOWN' <<< "$out3" && echo yes || echo no)"
 
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
