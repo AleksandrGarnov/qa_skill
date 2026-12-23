@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.2] - 2026-12-23
+
+### Fixed
+- **A minor defect without a fix date no longer turns into a NO-GO.** A run with every critical check green and a
+  confirmed mitigation was refused only because nobody could name a date: tickets go to a board and the team picks
+  them up when it can. A deferred minor defect now needs a mitigation and a ticket; owner and date are optional and
+  the run doesn't ask for them. A major defect still needs an owner and a date, or a condition such as "before the
+  flag is turned on". What the PR broke is still a NO-GO.
+- The report template still said that a re-test repeats only the failed items; it runs the whole checklist since 2.79.1.
+
 ## [2.79.1] - 2026-12-23
 
 ### Fixed

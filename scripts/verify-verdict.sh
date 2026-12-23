@@ -9,7 +9,8 @@
 # records are complete and consistent, not that the reasoning in them is right.
 #   bugs[]               — `origin`: pr | regression (worked, or worked better, without the PR) | pre-existing; pre-existing also `originProof` (how it was
 #                          seen without the PR); `itemIds`: failed items it explains (needed under a GO). Fixed / withdrawn bugs are skipped.
-#   deferrals[]          — {bugId | itemId, mitigation, owner, fixDate}. bugId: an open bug of origin pr
+#   deferrals[]          — {bugId | itemId, mitigation, owner, fixDate}; a minor bug may have `ticket` instead of owner
+#                          and fixDate (whoever takes it from the board sets them). bugId: an open bug of origin pr
 #                          (a regression is a NO-GO, never deferred). itemId: a `blocked` item that isn't critical. "GO with deferrals" needs at
 #                          least one; a clean GO has none, and no open bug of the PR may be left out.
 #   releaseSteps[]       — {step, owner, when}; never affects the verdict.
@@ -92,7 +93,12 @@ for n, d in enumerate(rows('deferrals'), 1):
             fails.append(f'deferral {name}: a blocked critical item is a NO-GO, not a deferral')
     else:
         fails.append(f'deferral {name}: names neither a bugId nor an itemId')
-    missing = [k for k in ('mitigation', 'owner', 'fixDate') if not text(d, k)]
+    minor = text(bugs.get(bid, {}), 'severity').lower() in ('minor', 'low', 'trivial', 'cosmetic')
+    missing = [k for k in ('owner', 'fixDate') if not text(d, k)]
+    if minor and missing:
+        missing = [] if text(d, 'ticket') or text(bugs[bid], 'ticket') else ['ticket']
+    if not text(d, 'mitigation'):
+        missing.insert(0, 'mitigation')
     if missing:
         fails.append(f'deferral {name}: no {", ".join(missing)}')
 deferred = len(report.get('deferrals') or [])
@@ -104,7 +110,7 @@ if kind in ('go', 'deferrals'):
         if text(b, 'origin') == 'regression':
             fails.append(f'bug {bid}: the PR broke behaviour that worked without it — NO-GO, whatever the severity; it can\'t be deferred')
         elif text(b, 'origin') == 'pr' and bid not in named:
-            fails.append(f'bug {bid}: an open defect of this PR under a GO, not in `deferrals` — fix it, defer it with owner and date, or NO-GO')
+            fails.append(f'bug {bid}: an open defect of this PR under a GO, not in `deferrals` — fix it, defer it (minor: a ticket is enough; major: owner and date or condition), or NO-GO')
     failed = [i for i, r in results.items() if text(r, 'result').lower().startswith('fail')]
     explained = {str(i) for b in bugs.values() for i in b.get('itemIds') or []}
     for i in failed:

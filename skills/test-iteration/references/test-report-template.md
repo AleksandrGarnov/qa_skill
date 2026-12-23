@@ -22,11 +22,11 @@
 **Coverage ledger (lead with this — honesty before conclusion):** approved <N> · executed <X> · blocked <Y> · not-run <Z> · N/A <W>  → executed coverage <X/N>
 **Summary:** <1-2 lines: which exit criterion decided the outcome>
 
-> **Don't present a "clean / objectively confirmed" report while approved checks are unrun.** The coverage ledger leads the verdict; unrun work is not a footnote. A clean **✅ GO is forbidden while `not-run > 0`** or any critical item is `blocked`. An unrun **check** is not deferrable: you **execute it**, or it's `blocked` only after a documented real attempt — and a `blocked`/unrun **critical-path or AC** item is a ⛔ NO-GO, never downgraded to ⚠️ GO by writing a reason. Deferral (⚠️ GO WITH DEFERRALS) is for a **defect** with mitigation + owner + fix-date, never a way to skip running a check. `verify-report.sh` fails a clean ✅ GO that still has `not executed` rows.
+> **Don't present a "clean / objectively confirmed" report while approved checks are unrun.** The coverage ledger leads the verdict; unrun work is not a footnote. A clean **✅ GO is forbidden while `not-run > 0`** or any critical item is `blocked`. An unrun **check** is not deferrable: you **execute it**, or it's `blocked` only after a documented real attempt — and a `blocked`/unrun **critical-path or AC** item is a ⛔ NO-GO, never downgraded to ⚠️ GO by writing a reason. Deferral (⚠️ GO WITH DEFERRALS) is for a **defect** with a mitigation and a ticket or owner + date, never a way to skip running a check. `verify-report.sh` fails a clean ✅ GO that still has `not executed` rows.
 
 Verdict selection rules:
 - **✅ GO** — all exit criteria met (mandatory core + project additions), no open blocker/major defects **of this PR** (old bugs are listed with their ticket and don't stop a GO), **the Prior-test basis line above is filled** (FRESH or RE-TEST — never blank/"didn't check"), **and the pre-verdict evidence self-audit is clear** (every AC/critical-path pass backed by a quoted raw observation). Not attainable if the run is `exploratory — requirements unverified`.
-- **⚠️ GO WITH DEFERRALS** — only for an open minor defect in what this PR adds, or a major one with a mitigation, or a non-critical `blocked` item; never for a regression (that is a NO-GO); a bug that exists without the PR, a release step or a corrected expectation never lowers the verdict. Every deferral has a named **mitigation + owner + fix date**. Missing any one of the three → it's a NO-GO, not a "GO with deferrals".
+- **⚠️ GO WITH DEFERRALS** — only for an open minor defect in what this PR adds, or a major one with a mitigation, or a non-critical `blocked` item; never for a regression (that is a NO-GO); a bug that exists without the PR, a release step or a corrected expectation never lowers the verdict. Every deferral has a **mitigation**, plus a **ticket** (minor defect; owner and date optional, their absence is never a NO-GO) or an **owner + fix date or condition** (major defect, `blocked` item). Missing one of these → it's a NO-GO, not a "GO with deferrals".
 - **⚠️ GO (exploratory)** — the cap when AC were missing and couldn't be supplied (step-1 gate): the change behaved acceptably against code/risk-derived checks, but with **no verified requirement basis**. Never report a clean ✅ GO in this case.
 - **⛔ NO-GO** — any single trigger in the canonical *NO-GO triggers* list below fires (open blocker or unmitigated major of this PR, critical-path coverage <100%, a `blocked` critical item, red regression, unresolved security risk, …). Don't maintain a second copy here — that list is the source of truth.
 
@@ -40,7 +40,7 @@ Verdict selection rules:
 | 1 | Open blocker / major of this PR | 0 | core | ☐ |
 | 2 | Smoke suite | all pass | core | ☐ |
 | 3 | Critical-path coverage | 100% | core | ☐ |
-| 4 | Every explicit AC covered & passing (failures caused only by old bugs aside) | yes (N/A if exploratory) | core | ☐ |
+| 4 | Every explicit AC covered & passing (failures caused only by old bugs or deferred minor defects aside) | yes (N/A if exploratory) | core | ☐ |
 | 5 | This PR's security findings closed or mitigated | yes | core | ☐ |
 | 6 | Regressions of any severity (worked without the PR, broken or worse with it) | 0 | core | ☐ |
 | 7 | <additional project criterion> | <threshold> | proj | ☐ |
@@ -50,7 +50,7 @@ Verdict selection rules:
 > "Of this PR" = `origin` `pr` or `regression`. What the ticket asks to fix and still doesn't work is `pr`, however old the bug is.
 
 ## Checklist results
-> `Round` = which re-test round this result is from (R1 = first pass). On a re-test, only failed/blocked items + regression are re-run; carry forward the rest with their round.
+> `Round` = which re-test round this result is from (R1 = first pass). A re-test runs the whole previous checklist again, so its rows carry the new round.
 
 > Every row needs a full **execution record**: `How run` (verbatim command/steps), `Result`, `Evidence`, `Actual` (raw output). No cell left blank or as a `<placeholder>` — `scripts/verify-report.sh` fails the report otherwise. The adjacent `report.json` sidecar must carry the same row as structured data (`itemId`, `result`, `evidenceType`, `round`, `rawQuote` / artifact ref).
 > The `#` column **reuses the item ID from the approved manifest** verbatim. `scripts/verify-coverage.sh <manifest> <this report>` set-diffs the two: a manifest item ID with no row here is a **skipped item** and fails the verdict. Every approved item must appear — run it, or record it `blocked` (never silently absent).
@@ -171,8 +171,10 @@ Verdict selection rules:
 > ```json
 > {"verdict": "GO with deferrals",
 >  "bugs": [{"id": "BUG-01", "status": "new", "severity": "minor", "origin": "pr"},
+>           {"id": "BUG-03", "status": "new", "severity": "major", "origin": "pr"},
 >           {"id": "BUG-02", "status": "new", "severity": "major", "origin": "pre-existing", "itemIds": ["36"], "ticket": "<key, once filed>", "originProof": "<seen on the base build: artifact id>"}],
->  "deferrals": [{"bugId": "BUG-01", "mitigation": "…", "owner": "…", "fixDate": "YYYY-MM-DD"}],
+>  "deferrals": [{"bugId": "BUG-01", "mitigation": "…", "ticket": "<key, or: to file: title>"},
+>                {"bugId": "BUG-03", "mitigation": "…", "owner": "…", "fixDate": "YYYY-MM-DD or a condition"}],
 >  "releaseSteps": [{"step": "…", "owner": "…", "when": "…"}],
 >  "expectedCorrections": [{"itemId": "14", "was": "302", "now": "200", "basis": "base-build", "source": "…", "artifactRefs": ["…"]}]}
 > ```
