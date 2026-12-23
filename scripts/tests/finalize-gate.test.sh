@@ -385,6 +385,9 @@ printf '{"schemaVersion":1,"status":"planning","branch":"","manifestMd":"%s/none
 assert_eq "planning run with no known branch doesn't block others" "0" "$(rc 'git push origin x' "$tmp/plan.json")"
 printf '{"schemaVersion":1,"status":"planning","branch":"feature/q","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
 assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q' "$tmp/plan.json")"
+assert_eq "git merge-base only reads history -> allow" "0" "$(rc 'git merge-base --is-ancestor abc feature/q' "$tmp/plan.json")"
+assert_eq "merge-base followed by a real merge -> BLOCK" "2" "$(rc 'git merge-base a b; git merge feature/q' "$tmp/plan.json")"
+assert_eq "git merge at the end of the command -> BLOCK" "2" "$(rc 'git checkout main && git merge feature/q' "$tmp/plan.json")"
 bash "$GATE" --check "$tmp/plan.json" </dev/null >/dev/null 2>&1; assert_eq "--check reports a red run whatever the branch" "2" "$?"
 # --- a task that is already merged guards nothing ---
 rm_="$tmp/merged"; mkrepo "$rm_" develop; mkdir -p "$rm_/.claude/qa-runs"; in_="$(git -C "$rm_" rev-parse HEAD)"

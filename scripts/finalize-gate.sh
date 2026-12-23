@@ -61,7 +61,7 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 # Only engage on a branch-finalizing action. Allow `git [global-opts] push|merge` — so
 # `git -C <dir> push`, `git -c k=v push`, `git --no-pager push` are NOT a silent bypass — plus
 # `gh pr merge`. Anything else: allow.
-git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]]|$)'
+git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]-]|$)'   # not merge-base / merge-tree: they only read history
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
 [ -n "$check" ] || grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 
@@ -96,7 +96,7 @@ verdict_of() {   # <report.json> <report.md>
 # fixes to the branch itself, or merging the base branch into it, is how the next round gets there.
 lands_branch() {   # <qa-branch> <current-branch>
   grep -qE "$gh_pr_merge" <<< "$cmd" && return 0
-  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]]|$)' <<< "$cmd"; then
+  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]-]|$)' <<< "$cmd"; then
     [ -n "$1" ] && [ "$1" = "$2" ] && ! grep -qF -- "$1" <<< "$cmd" && ! grep -qE '(checkout|switch)[[:space:]]' <<< "$cmd" || return 0
   fi
   local dst

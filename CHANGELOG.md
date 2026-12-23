@@ -12,6 +12,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Such a run is now marked `merged=<branch>@<commit>` and blocks nothing. The mark counts only while the commit
   really is in that branch; a new round or a fix branch brings the guard back. A NO-GO says the code is already
   there and must be fixed or reverted before the release.
+- **`git merge-base` was blocked as if it were a merge.** It only reads history; the gate now tells them apart.
 - **The checklist could wait 25 minutes for the adversary.** The agent had a limit on calls, not on time. It now has
   10 minutes, held by a PreToolUse hook (`agent-timebox.sh`); attacks it didn't get to become checklist items.
 
