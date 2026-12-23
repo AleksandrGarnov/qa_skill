@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.1] - 2026-12-23
+
+### Fixed
+- **A run could ignore the project's past bugs.** 2.79.0 collected them, but reading them was only an instruction, and
+  the first real run skipped it. A new gate (`verify-history.sh`) lists the past bugs in the changed files and asks
+  for an item or a reasoned `N/A` for each, before the freeze and at merge.
+- **A re-test could shrink on its own.** The same run repeated 8 of 33 scenarios because the code hadn't changed; the
+  instructions even suggested it. A re-test now runs the whole previous checklist; only the user cuts it, and the
+  gate checks that no item disappeared silently.
+- **The blind re-run refused to create test users.** It hadn't seen a permission for it, so a run with every check
+  green ended in a formal NO-GO. Its instructions now say that the commands' own test data on a non-production stand
+  is allowed.
+- The known-risks gate (`verify-learned.sh`) is run before the freeze too; its misses used to surface after the verdict.
+
 ## [2.79.0] - 2026-12-23
 
 ### Added
