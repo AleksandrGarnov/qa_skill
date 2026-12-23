@@ -13,6 +13,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   later task that touches the same files gets them at the checklist step, worst first
   (`learned-checks.sh match-surfaces`).
 
+- **Parallel runs share one queue per stand.** Each run counted only its own batches, so three runs put six on one
+  server and all of them slowed down. A hook (`stand-queue.sh`) now holds a batch's first command until the stand has
+  a free place: 2 batches and 1 blind re-run at once over all runs and projects, places split evenly between runs, no
+  tokens spent while waiting. A run with a stand of its own sets `standQueue=<name>` and gets its own queue.
+
 ### Fixed
 - **The code review came back in pieces.** The built-in `/code-review` works in the background, so the reviewer
   answered first without it and later with only an addition. It now returns one merged list, marked

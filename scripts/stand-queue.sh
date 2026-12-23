@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# One queue per stand for the check batches of ALL QA runs on this machine, whatever project they test.
+#
+# Why: every run counted only its own batches ("2 at once on a shared stand"), so three runs put six on the same
+# server; answers slowed down and each run took longer. Runs can't see each other, the hook can.
+#
+# As a PreToolUse hook it holds a batch agent's first command until the stand has a free place: no tokens are spent
+# while waiting. Places: 2 qa-executor batches + 1 qa-reexecutor on the shared stand, 4 + 2 on a run's own stand.
+# A free place goes to the waiting run that holds the fewest, then to whoever came first. SubagentStop frees it;
+# an agent silent for 15 minutes loses it. Waited 9 minutes -> the call is refused with "repeat it".
+#
+# Which stand: every run shares one queue unless its run-state has `standQueue=<name>`
+# (`qa-bundle.sh state set <run-state> standQueue=<name>`), for a stand no other project uses.
+# Any error lets the call through: the queue saves time, it isn't a gate.
+#
+# Usage: stand-queue.sh hook      # PreToolUse / SubagentStop event JSON on stdin (hooks/hooks.json)
+#        stand-queue.sh status    # who is on each stand, who waits, seconds per call by number of neighbours
+#   QA_STAND_QUEUE_DIR=<dir> (default ~/.qa-skill/stand-queue) · QA_STAND_WAIT=<seconds> (default 540)
+set -uo pipefail
+mode="${1:-hook}"
+if [ "$mode" = hook ]; then
+  QA_HOOK_EVENT="$(cat 2>/dev/null || true)"
+  [[ "$QA_HOOK_EVENT" == *qa-executor* || "$QA_HOOK_EVENT" == *qa-reexecutor* ]] || exit 0
+  export QA_HOOK_EVENT
+elif [ "$mode" != status ]; then
+  echo "usage: stand-queue.sh hook|status" >&2; exit 2
+fi
+
+python3 -I - "$mode" <<'PY'
+import fcntl, glob, json, os, re, sys, time
+mode = sys.argv[1]
+root = os.environ.get('QA_STAND_QUEUE_DIR') or os.path.expanduser('~/.qa-skill/stand-queue')
+SHARED, SILENT, GONE = 'shared', 900, 20      # GONE: a waiting hook that stopped refreshing was cancelled
+LIMITS = {True: {'qa-executor': 2, 'qa-reexecutor': 1}, False: {'qa-executor': 4, 'qa-reexecutor': 2}}
+
+def load(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+class Queue:
+    """<name>.json under a lock; written back when the block ends."""
+    def __init__(self, name):
+        self.path = os.path.join(root, name + '.json')
+    def __enter__(self):
+        self.lock = open(self.path + '.lock', 'w')
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        d, now = load(self.path), time.time()
+        self.on = {k: v for k, v in (d.get('on') or {}).items() if now - v['seen'] < SILENT}
+        self.wait = {k: v for k, v in (d.get('wait') or {}).items() if now - v['seen'] < GONE}
+        return self
+    def __exit__(self, *exc):
+        tmp = self.path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'on': self.on, 'wait': self.wait}, f)
+        os.replace(tmp, self.path); self.lock.close()
+
+def names():
+    return sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(root, '*.json')))
+
+def status():
+    now = time.time()
+    for n in names():
+        with Queue(n) as q:
+            print(f'STAND {n}: {len(q.on)} working, {len(q.wait)} waiting')
+            for mark, group in (('on', q.on), ('waits', q.wait)):
+                for v in sorted(group.values(), key=lambda v: v['since']):
+                    print(f"  {mark:5} {v['run']} · {v['type']} · {int(now - v['since']) // 60} min")
+    speed = {}
+    try:
+        for l in open(os.path.join(root, 'log.jsonl'), encoding='utf-8'):
+            r = json.loads(l)
+            if r.get('calls', 0) >= 3:
+                speed.setdefault((r['stand'], r['neighbours']), []).append(r['seconds'] / r['calls'])
+    except (OSError, ValueError):
+        pass
+    for (stand, nb), v in sorted(speed.items()):
+        v.sort(); print(f'SPEED {stand}: {nb} neighbour(s) -> {v[len(v) // 2]:.0f} s per call (median of {len(v)} batches)')
+    if not names():
+        print('NONE')
+
+def run_of(e, agent):
+    """(run id, queue name) of the run whose bundle the agent's prompt names."""
+    t = os.path.expanduser(e.get('transcript_path') or '')
+    first = ''
+    for p in (e.get('agent_transcript_path') or '', os.path.join(t[:-6], 'subagents', f'agent-{agent}.jsonl'), t):
+        if f'agent-{agent}' in os.path.basename(p) and os.path.isfile(p):
+            with open(p, encoding='utf-8') as f:
+                first = json.dumps(json.loads(f.readline()), ensure_ascii=False)
+            break
+    proj = os.environ.get('CLAUDE_PROJECT_DIR') or e.get('cwd') or '.'
+    for p in glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json')):
+        s = load(p)
+        b = s.get('bundleDir') or ''
+        if b and re.search(re.escape('/'.join(b.rstrip('/').split('/')[-2:])) + r'(?![\w-])', first):
+            return s.get('runId') or os.path.basename(b), re.sub(r'[^\w.-]', '-', s.get('standQueue') or '') or SHARED
+    return (e.get('session_id') or 'unknown')[:8], SHARED
+
+def hook():
+    e = json.loads(os.environ['QA_HOOK_EVENT'])
+    agent, kind = e.get('agent_id') or '', (e.get('agent_type') or '').split(':')[-1]
+    if kind not in LIMITS[True] or not re.fullmatch(r'[\w-]{2,}', agent):
+        return 0
+    os.makedirs(root, exist_ok=True)
+    if e.get('hook_event_name') == 'SubagentStop':
+        for n in names():
+            with Queue(n) as q:
+                v = q.on.pop(agent, None); q.wait.pop(agent, None)
+            if v:
+                with open(os.path.join(root, 'log.jsonl'), 'a', encoding='utf-8') as f:
+                    f.write(json.dumps({'at': int(time.time()), 'stand': n, 'run': v['run'], 'type': kind, 'waited': v['waited'],
+                                        'seconds': int(time.time() - v['since']), 'calls': v['calls'], 'neighbours': v['neighbours']}) + '\n')
+        return 0
+    for n in names():                         # already on a stand: just refresh
+        with Queue(n) as q:
+            if agent in q.on:
+                q.on[agent].update(seen=time.time(), calls=q.on[agent]['calls'] + 1,
+                                   neighbours=max(q.on[agent]['neighbours'], len(q.on) - 1))
+                return 0
+    run, name = run_of(e, agent)
+    limit, until = LIMITS[name == SHARED][kind], time.time() + float(os.environ.get('QA_STAND_WAIT') or 540)
+    while True:
+        with Queue(name) as q:
+            now = time.time()
+            if agent in q.on:                 # a parallel call of the same agent got the place
+                return 0
+            me = q.wait.setdefault(agent, {'run': run, 'type': kind, 'since': now})
+            me['seen'] = now
+            busy = [v for v in q.on.values() if v['type'] == kind]
+            held = lambda v: sum(b['run'] == v['run'] for b in busy)
+            first = min((k for k, v in q.wait.items() if v['type'] == kind), key=lambda k: (held(q.wait[k]), q.wait[k]['since']))
+            if len(busy) < limit and first == agent:
+                del q.wait[agent]
+                q.on[agent] = {'run': run, 'type': kind, 'since': now, 'seen': now, 'calls': 1,
+                               'waited': int(now - me['since']), 'neighbours': len(q.on)}
+                return 0
+            others = ', '.join(sorted({v['run'] for v in busy}))
+            if now >= until:
+                me['seen'] = now + 120        # keeps its turn while the agent repeats the call
+                print(f"⏳ The stand is busy ({others}): this call was not run. You keep your place in the queue. Repeat the same "
+                      "call; it will wait again. This isn't a failure and not a reason to mark items blocked.", file=sys.stderr)
+                return 2
+        time.sleep(min(2, max(0.05, until - time.time())))
+
+try:
+    code = status() if mode == 'status' else hook()
+except BrokenPipeError:
+    code = 0
+except Exception as x:
+    if mode == 'status':
+        raise
+    code = 0
+sys.exit(code or 0)
+PY

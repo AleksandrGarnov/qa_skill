@@ -191,7 +191,7 @@ PY
         ;;
       set)
         # state set <run-state> key=value …  — status, branch, currentRound, verdict, surfaces, knowledge,
-        # gates.<name>, merged. A new currentRound also restarts the round's clock.
+        # gates.<name>, merged, standQueue (stand-queue.sh). A new currentRound also restarts the round's clock.
         # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
         state_file="${3:-}"
@@ -204,7 +204,7 @@ state = json.load(open(path, encoding='utf-8'))
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')
-    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged') or (top == 'gates' and name)):
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
         state['roundStartedAt'] = int(time.time())
