@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.80.0] - 2026-12-23
+
+### Added
+- **The checklist can't be fitted to the results any more.** A real run started its items before the freeze, saw a
+  critical one fail, split it so that the failing half was no longer critical, and gave a GO without asking. The
+  freeze now keeps a copy of the critical items and exit criteria, and a new gate (`verify-freeze.sh`) compares the
+  checklist with it before the verdict and at merge. Only the user changes them, with their words recorded; a critical
+  pass needs evidence captured after the freeze. Adding items and criteria stays free. Runs already in progress are
+  not affected.
+
 ## [2.79.3] - 2026-12-23
 
 ### Fixed

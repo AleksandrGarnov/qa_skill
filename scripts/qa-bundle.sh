@@ -89,7 +89,7 @@ new = {
     'report': p['REPORT-MD'], 'reportMd': p['REPORT-MD'], 'reportJson': p['REPORT-JSON'], 'artifactsIndexJson': p['ARTIFACTS-JSON'],
     'surfaces': p['SURFACES'], 'knowledge': knowledge if os.path.isfile(knowledge) else '', 'journal': p['JOURNAL-MD'],
     'stand': p['STAND-JSON'], 'finish': os.path.join(p['GATES-DIR'], 'finish.json'),
-    'history': os.path.join(p['GATES-DIR'], 'history.json'),
+    'history': os.path.join(p['GATES-DIR'], 'history.json'), 'freeze': os.path.join(p['GATES-DIR'], 'freeze.json'),
     'currentRound': 'R' + (m.group(1) if m else '1'), 'roundStartedAt': int(time.time()),
     'gates': dict.fromkeys(('context', 'coverage', 'report', 'evidence', 'gap', 'learned'), 'pending'),
 }
@@ -195,6 +195,7 @@ PY
         # gates.<name>, merged, standQueue (stand-queue.sh). A new currentRound also restarts the round's clock.
         # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
+        # The first status after `planning` freezes the checklist: a copy for verify-freeze.sh, never overwritten.
         state_file="${3:-}"
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
         shift 3
@@ -230,6 +231,8 @@ with open(tmp, 'w', encoding='utf-8') as f:
 os.replace(tmp, path)
 print('STATE-SET: ' + ' '.join(pairs))
 PY
+        rc=$?; [ "$rc" = 0 ] || exit "$rc"
+        bash "$(dirname "$0")/verify-freeze.sh" --take "$state_file"
         ;;
       *)
         echo "usage: qa-bundle.sh state validate|set <run-state> …" >&2
