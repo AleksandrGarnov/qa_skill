@@ -63,7 +63,8 @@ The user's limit, from invocation to verdict: **15 minutes for a light task** (�
   | freeze (7) | 6.5 | — |
   | executor batches (8) | the freeze | each other (up to 4); a batch changing shared settings waits for the others |
   | blind re-run (8.5) of a batch | that batch | the remaining batches |
-  | reporter (9) | all batches + their re-runs | — |
+  | closing build check (8.6) | all batches + their re-runs | — |
+  | reporter (9) | the closing build check | — |
 - Waiting on something serial that could have run in parallel is a budget leak — fix the order, not the scope: every item still runs. When the manifest is too big for the budget even in parallel (a re-test round of 150+ items), say the expected duration in one line at the freeze, so the user knows before it starts.
 - The cost ledger records each run's duration (`run-cost.sh`), so the budget is checked against data.
 
@@ -101,7 +102,7 @@ The steps live in the phase files. **`Read` the phase file when you enter the ph
 | Phase | Steps | File | Ends at |
 |---|---|---|---|
 | 1 · plan | 1 context + prior tests · 2 branch + diff · 3–4 review + research · 4.5 adversarial · 4.7 interview · 5 triage · 6 checklist + exit criteria · 6.5 completeness review · 7 approval + freeze | [phase-1-plan.md](references/phase-1-plan.md) | checkpoint (a) |
-| 2 · run | 8 staging run · 8.5 blind re-execution | [phase-2-run.md](references/phase-2-run.md) | the report |
+| 2 · run | 8 staging run · 8.5 blind re-execution · 8.6 closing build check | [phase-2-run.md](references/phase-2-run.md) | the report |
 | 3 · verdict | 9 report + fail-closed verdict · 10 re-test loop · 11 Jira summary · 12 learn from escapes | [phase-3-verdict.md](references/phase-3-verdict.md) | checkpoint (b) |
 
 Each phase file lists the references to open at each of its steps. A re-test round (step 10) runs phase 2 again on the bumped build, then phase 3.

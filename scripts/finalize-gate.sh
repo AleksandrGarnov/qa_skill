@@ -35,6 +35,7 @@
 #     "surfaces": "<abs path>",   # frozen changed-surfaces.sh list -> enables the Test-Gap (GAP) gate
 #     "knowledge": "<abs path>",  # qa-knowledge.md -> enables the Learned-risk (LEARNED) gate (needs surfaces too)
 #     "journal": "<abs path>",    # journal.md -> enables the run-journal (JOURNAL) gate; declared = must exist
+#     "stand": "<abs path>",      # gates/stand.json -> enables the STAND gate (one build, proven logins); declared = must exist
 #     "branch": "<name>",
 #     "gates": {"context":"pending|green|red", ...}
 #   }
@@ -82,6 +83,7 @@ check_state() {
   surfaces="$(jq -r '.surfaces // empty' "$state" 2>/dev/null || true)"
   knowledge="$(jq -r '.knowledge // empty' "$state" 2>/dev/null || true)"
   journal="$(jq -r '.journal // empty' "$state" 2>/dev/null || true)"
+  stand="$(jq -r '.stand // empty' "$state" 2>/dev/null || true)"
   schema_version="$(jq -r '.schemaVersion // empty' "$state" 2>/dev/null || true)"
   state_branch="$(jq -r '.branch // empty' "$state" 2>/dev/null || true)"
 
@@ -156,11 +158,16 @@ check_state() {
     "$here/verify-evidence.sh" "$manifest_json" "$report_json" "$artifacts_json" >/dev/null 2>&1 || fails="$fails EVIDENCE"
   fi
 
-  if [ -n "$fails" ]; then
-    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, or invalid structured evidence). Fix and re-verify before merging."
+  # Stand gate — only when the run-state declares it (legacy runs skip); a missing file is red, not a skip.
+  if [ -n "$stand" ]; then
+    "$here/verify-stand.sh" "$state" >/dev/null 2>&1 || fails="$fails STAND"
   fi
 
-  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  if [ -n "$fails" ]; then
+    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, or a build/login that wasn't checked). Fix and re-verify before merging."
+  fi
+
+  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
   exit 0
 }
 

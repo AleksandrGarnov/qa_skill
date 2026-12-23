@@ -45,6 +45,7 @@ print_paths() {
   printf 'ARTIFACTS-JSON: %s\n' "$artifacts_json"
   printf 'SURFACES: %s\n' "$surfaces_txt"
   printf 'JOURNAL-MD: %s\n' "$journal_md"
+  printf 'STAND-JSON: %s\n' "$gates_dir/stand.json"
   printf 'GATES-DIR: %s\n' "$gates_dir"
   printf 'ARTIFACTS-DIR: %s\n' "$artifacts_dir"
 }
@@ -156,7 +157,7 @@ except (OSError, ValueError) as e:
 print(f"RUN: {state.get('runId', '?')} · branch {state.get('branch', '?')} · round {state.get('currentRound', '?')} · status {state.get('status', '?')}")
 for key, label in (('bundleDir', 'BUNDLE-DIR'), ('manifestMd', 'MANIFEST-MD'), ('manifestJson', 'MANIFEST-JSON'),
                    ('reportMd', 'REPORT-MD'), ('reportJson', 'REPORT-JSON'), ('artifactsIndexJson', 'ARTIFACTS-JSON'),
-                   ('surfaces', 'SURFACES'), ('knowledge', 'KNOWLEDGE'), ('journal', 'JOURNAL-MD')):
+                   ('surfaces', 'SURFACES'), ('knowledge', 'KNOWLEDGE'), ('journal', 'JOURNAL-MD'), ('stand', 'STAND-JSON')):
     if state.get(key):
         print(f'{label}: {state[key]}')
 gates = state.get('gates') or {}

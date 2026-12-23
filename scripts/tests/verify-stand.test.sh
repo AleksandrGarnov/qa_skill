@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Self-contained tests for verify-stand.sh (one build from start to end; proven, living logins).
+set -uo pipefail
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/verify-stand.sh"
+pass=0; fail=0
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# check <description> <expected rc> <python that edits stand/manifest/report/artifacts/state> [text the output must contain]
+check() {
+  python3 -I - "$tmp" "$3" <<'PY'
+import json, sys
+d, edit = sys.argv[1], sys.argv[2]
+def dep(phase, at, build='aaaaaaa', status='ok', service='app', rnd='R1'):
+    return dict(service=service, round=rnd, phase=phase, status=status, build=build, checkedAt=f'2026-01-01T10:{at:02d}:00Z')
+def auth(at, role='customer', phase='start', status='ok', rnd='R1'):
+    return dict(role=role, round=rnd, phase=phase, status=status, checkedAt=f'2026-01-01T10:{at:02d}:00Z')
+def art(i, at): return dict(id=i, capturedAt=f'2026-01-01T10:{at:02d}:00Z')
+def row(i, ref, code): return dict(itemId=i, result='pass', evidenceType='api-response', round='R1', httpStatus=code, artifactRefs=[ref])
+stand = {'deploy': [dep('start', 0), dep('end', 30)], 'auth': [auth(1)]}
+manifest = {'items': [{'id': '1', 'authRole': 'customer'}, {'id': '2', 'authRole': 'customer'}]}
+report = {'results': [row('1', 'a1', 200), row('2', 'a2', 403)]}
+artifacts = {'artifacts': [art('a1', 5), art('a2', 6)]}
+state = {'currentRound': 'R1', 'stand': f'{d}/stand.json', 'manifestJson': f'{d}/manifest.json', 'reportJson': f'{d}/report.json', 'artifactsIndexJson': f'{d}/artifacts.json'}
+exec(edit)
+for n in ('stand', 'manifest', 'report', 'artifacts', 'state'):
+    json.dump(globals()[n], open(f'{d}/{n}.json', 'w'))
+PY
+  local out rc; out="$(bash "$S" "$tmp/state.json" 2>&1)"; rc=$?
+  if [ "$rc" = "$2" ] && printf '%s' "$out" | grep -qF -- "${4:-}"; then echo "ok   - $1"; pass=$((pass+1))
+  else echo "FAIL - $1 (rc $rc, expected $2)"; echo "$out"; fail=$((fail+1)); fi
+}
+D="stand['deploy']"
+check "same build, proven login -> OK" 0 "" "STAND-OK"
+# build
+check "no deploy check" 1 "$D=[]" "no deploy check"
+check "no end check" 1 "$D.pop()" "must close with an OK end check"
+check "start never OK" 1 "$D[0]['status']='mismatch'" "no OK start check"
+check "waiting for the deploy before the start is fine" 0 "$D.insert(0, dep('start',0,'not aaa','mismatch'))"
+check "evidence after the end check" 1 "artifacts['artifacts'].append(art('late',40))" "repeat the end check"
+check "another build at the end" 1 "$D[1].update(build='bbbbbbb')" "ended on bbbbbbb"
+check "end unreachable" 1 "$D[1]['status']='unreachable'" "end/unreachable"
+check "brief outage, then OK at the end" 0 "$D.insert(1, dep('end',29,'','unreachable'))"
+check "mismatch, then OK without a new start" 1 "$D.insert(1, dep('end',20,'not aaaaaaa','mismatch'))" "no new start check"
+CH="$D[1:]=[dep('end',10,'not aaaaaaa','mismatch'),dep('start',12),dep('end',30)];"
+check "build changed, nothing accounted for" 1 "$CH" "item 1: the build changed"
+check "build changed, re-run + reasoned unaffected" 0 "$CH report['buildChange']={'rerunItemIds':['1'],'unaffected':[{'itemId':'2','reason':'docs only'}]}; artifacts['artifacts'][0]=art('a1',15)"
+check "re-run claimed on old evidence" 1 "$CH report['buildChange']={'rerunItemIds':['1','2']}; artifacts['artifacts'][0]=art('a1',15)" "item 2: marked re-run"
+check "unaffected without a reason" 1 "$CH report['buildChange']={'unaffected':[{'itemId':'1'},{'itemId':'2','reason':'x'}]}" "item 1"
+check "new commit taken mid-round" 1 "$D[1:]=[dep('start',12,'bbbbbbb'),dep('end',30,'bbbbbbb')]" "item 1: the build changed"
+check "second service without an end check" 1 "$D.append(dep('start',0,'ccc',service='web'))" "service web"
+check "checks of an earlier round don't count" 1 "state['currentRound']='R2'" "no deploy check recorded for round R2"
+check "row carried over from an earlier round isn't re-run" 0 "$CH report['results']=[dict(row('1','a1',200),round='R0')]"
+# login
+check "item without authRole" 1 "del manifest['items'][0]['authRole']" "no authRole"
+check "role never probed" 1 "stand['auth']=[]" "no OK login probe"
+check "probe failed last" 1 "stand['auth'].append(auth(2,status='fail'))" "no OK login probe"
+check "anonymous-only items need no probe" 0 "stand['auth']=[]; [i.update(authRole='none') for i in manifest['items']]; report['results'][0]['httpStatus']=401"
+check "every pass is 4xx -> dead login suspected" 1 "report['results'][0]['httpStatus']=[401,422]" "every passing API answer is 4xx"
+check "all 4xx + login alive at the end -> OK" 0 "report['results'][0]['httpStatus']=403; stand['auth'].append(auth(31,phase='end'))"
+check "end probe older than the last evidence" 1 "report['results'][0]['httpStatus']=403; stand['auth'].append(auth(3,phase='end'))" "every passing API answer"
+check "one role all 4xx is caught next to a healthy one" 1 "manifest['items'][1]['authRole']='admin'; stand['auth'].append(auth(1,'admin'))" "role admin"
+check "api-response pass without httpStatus" 1 "del report['results'][0]['httpStatus']" "without httpStatus: 1"
+check "non-API evidence needs no httpStatus" 0 "report['results'][1]={'itemId':'2','result':'pass','evidenceType':'observed-data','round':'R1'}"
+# files
+check "declared stand.json missing" 1 "state['stand']=d+'/nope.json'" "stand.json"
+echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

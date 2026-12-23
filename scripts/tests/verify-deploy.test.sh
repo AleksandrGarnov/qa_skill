@@ -41,6 +41,23 @@ assert_eq "unreachable -> exit 1" "1" "$(run_rc "file://$tmp/does-not-exist.json
 printf 'BUILD: DEADBEE' > "$tmp/upper.txt"
 assert_eq "case-insensitive match -> exit 0" "0" "$(run_rc "file://$tmp/upper.txt" "$COMMIT")"
 
+# --- recording for the stand gate ---
+b="$tmp/bundle"; mkdir -p "$b"
+rec() { python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["deploy"][-1]; print("/".join(r[k] for k in sys.argv[2:]))' "$b/gates/stand.json" "$@"; }
+vd() { "$VERIFY" "$@" >/dev/null 2>&1; echo "$?"; }
+assert_eq "recorded start check -> exit 0" "0" "$(vd "file://$tmp/ok.json" "$COMMIT" --bundle "$b" --phase start --round R1)"
+assert_eq "record has service/phase/status/build" "app/start/ok/deadbee" "$(rec service phase status build)"
+assert_eq "wrong build at the end -> exit 2" "2" "$(vd "file://$tmp/bad.json" "$COMMIT" --bundle "$b" --phase end --round R1)"
+assert_eq "mismatch is recorded" "end/mismatch" "$(rec phase status)"
+assert_eq "unreachable is recorded" "1/unreachable" "$(vd "file://$tmp/none" "$COMMIT" --bundle "$b" --phase end --round R1)/$(rec status)"
+assert_eq "--bundle without a phase -> usage" "3" "$(vd "file://$tmp/ok.json" "$COMMIT" --bundle "$b" --round R1)"
+# build read by hand
+assert_eq "by hand: needs --how" "3" "$(vd - "$COMMIT" --build img-1)"
+assert_eq "by hand: start -> exit 0" "0" "$(vd - "$COMMIT" --build img-1 --how "image id" --bundle "$b" --phase start --round R1 --service web)"
+assert_eq "by hand: same id at the end -> exit 0" "0" "$(vd - "$COMMIT" --build img-1 --how "image id" --bundle "$b" --phase end --round R1 --service web)"
+assert_eq "by hand: another id at the end -> exit 2" "2" "$(vd - "$COMMIT" --build img-2 --how "image id" --bundle "$b" --phase end --round R1 --service web)"
+assert_eq "by hand: no start in this round -> exit 2" "2" "$(vd - "$COMMIT" --build img-1 --how "image id" --bundle "$b" --phase end --round R2 --service web)"
+
 rm -rf "$tmp"
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
