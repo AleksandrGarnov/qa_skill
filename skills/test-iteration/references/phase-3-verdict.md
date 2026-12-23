@@ -33,7 +33,9 @@ Write the report into **both** `report.md` (human audit artifact) and `report.js
 
 **What lowers a verdict, and what doesn't.** Only this PR's unfinished business does: an open defect in what it adds, or a non-critical item that stayed `blocked` after a documented attempt. Record each in `report.json` → `deferrals` (`bugId` or `itemId`, `mitigation`, plus the fields below); none → the verdict isn't "with deferrals".
 - **Minor defect** → `ticket`. Owner and date are optional: tickets go to a board and the team picks them up when it can, so the user usually can't know either. **Never ask for them and never write NO-GO because they're missing**; the report says "date not set". No ticket yet → put its ready text in the report, write `ticket: "to file: <title>"`, and offer to file it in the final message; the verdict doesn't wait.
-- **Major defect or `blocked` item** → `owner` + `fixDate`. A condition is a valid date ("before the flag is turned on in production"); propose one from the mitigation instead of asking for a day.
+- **Major defect of the PR** → never deferred: what we built doesn't work, so it's a NO-GO, fixed in the same task.
+- **Rate it by what the user can still do.** If the change is usable only under a ban ("don't enable X until it's fixed"), the defect is major, however rare it looks. If everything works and the defect needs an artificial stall to appear, it's minor: don't attach a ban to its deferral. The mitigation says why it's harmless now, not what people must avoid.
+- **`blocked` item** → `owner` + `fixDate`; a condition is a valid date.
 - An AC or a non-critical item that fails only because of a deferred minor defect doesn't stop "GO with deferrals". A failed critical-path item still does.
 
 **Breaking what worked is a NO-GO, whatever the severity** — `origin: regression`: behaviour that worked, or worked better, without the PR; never deferred. A change the ticket asks for is not a regression. These don't lower it:
