@@ -26,7 +26,7 @@
 
 Verdict selection rules:
 - **✅ GO** — all exit criteria met (mandatory core + project additions), no open blocker/major defects **of this PR** (old bugs are listed with their ticket and don't stop a GO), **the Prior-test basis line above is filled** (FRESH or RE-TEST — never blank/"didn't check"), **and the pre-verdict evidence self-audit is clear** (every AC/critical-path pass backed by a quoted raw observation). Not attainable if the run is `exploratory — requirements unverified`.
-- **⚠️ GO WITH DEFERRALS** — only for an open defect this PR introduced or made worse, or a non-critical `blocked` item; a bug that exists without the PR, a release step or a corrected expectation never lowers the verdict. Every deferral has a named **mitigation + owner + fix date**. Missing any one of the three → it's a NO-GO, not a "GO with deferrals".
+- **⚠️ GO WITH DEFERRALS** — only for an open minor defect in what this PR adds, or a major one with a mitigation, or a non-critical `blocked` item; never for a regression (that is a NO-GO); a bug that exists without the PR, a release step or a corrected expectation never lowers the verdict. Every deferral has a named **mitigation + owner + fix date**. Missing any one of the three → it's a NO-GO, not a "GO with deferrals".
 - **⚠️ GO (exploratory)** — the cap when AC were missing and couldn't be supplied (step-1 gate): the change behaved acceptably against code/risk-derived checks, but with **no verified requirement basis**. Never report a clean ✅ GO in this case.
 - **⛔ NO-GO** — any single trigger in the canonical *NO-GO triggers* list below fires (open blocker or unmitigated major of this PR, critical-path coverage <100%, a `blocked` critical item, red regression, unresolved security risk, …). Don't maintain a second copy here — that list is the source of truth.
 
@@ -42,12 +42,12 @@ Verdict selection rules:
 | 3 | Critical-path coverage | 100% | core | ☐ |
 | 4 | Every explicit AC covered & passing (failures caused only by old bugs aside) | yes (N/A if exploratory) | core | ☐ |
 | 5 | This PR's security findings closed or mitigated | yes | core | ☐ |
-| 6 | Regression | green | proj | ☐ |
+| 6 | Regressions of any severity (worked without the PR, broken or worse with it) | 0 | core | ☐ |
 | 7 | <additional project criterion> | <threshold> | proj | ☐ |
 
-**NO-GO triggers (any single one is enough):** **Prior-test basis line empty / "didn't check"** • **money/state change with no adversarial failure-mode items (only confirmed the happy path)** • **an enumerated flow covered only by assumption/reasoning (not executed, not proven to share the same code path)** • open blocker of this PR • unmitigated major of this PR • critical-path coverage <100% • uncovered explicit AC • open AC/code coverage gap on the critical path • `blocked` critical-path check • **any AC/critical-path pass without a quoted raw observation (evidence self-audit not clear)** • red regression • unresolved security risk this PR brings.
+**NO-GO triggers (any single one is enough):** **Prior-test basis line empty / "didn't check"** • **money/state change with no adversarial failure-mode items (only confirmed the happy path)** • **an enumerated flow covered only by assumption/reasoning (not executed, not proven to share the same code path)** • open blocker of this PR • unmitigated major of this PR • **any behaviour the PR broke or made worse, whatever the severity** • critical-path coverage <100% • uncovered explicit AC • open AC/code coverage gap on the critical path • `blocked` critical-path check • **any AC/critical-path pass without a quoted raw observation (evidence self-audit not clear)** • red regression • unresolved security risk this PR brings.
 
-> "Of this PR" = `origin` `pr` or `worsened`. What the ticket asks to fix and still doesn't work is `pr`, however old the bug is.
+> "Of this PR" = `origin` `pr` or `regression`. What the ticket asks to fix and still doesn't work is `pr`, however old the bug is.
 
 ## Checklist results
 > `Round` = which re-test round this result is from (R1 = first pass). On a re-test, only failed/blocked items + regression are re-run; carry forward the rest with their round.
@@ -145,7 +145,7 @@ Verdict selection rules:
 - **Priority:** high / medium / low
 - **Fingerprint:** `<component · symbol/endpoint · root-cause one-liner>` — **no line numbers**, so it survives code drift; it's how the next run matches this bug (`verify-report.sh` requires it)
 - **Status across runs:** new / still open / **regressed** (fixed before, failing again)
-- **Origin:** `pr` / `worsened` (existed, this PR made it worse) / `pre-existing` — <how it was seen without the PR>
+- **Origin:** `pr` / `regression` (worked, or worked better, without this PR — NO-GO) / `pre-existing` — <how it was seen without the PR>
 - **Found in round:** R<N>   •   **Fix verified in round:** R<N> / open
 - **Build verified against:** <commit/build of the round where the fix was re-tested>
 - **Impact:** <who is affected; is there a workaround>

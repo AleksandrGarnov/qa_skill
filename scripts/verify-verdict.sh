@@ -7,10 +7,10 @@
 #
 # Reads report.json, manifest.json and artifacts.json named in the run-state. Structural: it checks that the
 # records are complete and consistent, not that the reasoning in them is right.
-#   bugs[]               — `origin`: pr | worsened | pre-existing; pre-existing also `originProof` (how it was
+#   bugs[]               — `origin`: pr | regression (worked, or worked better, without the PR) | pre-existing; pre-existing also `originProof` (how it was
 #                          seen without the PR); `itemIds`: failed items it explains (needed under a GO). Fixed / withdrawn bugs are skipped.
-#   deferrals[]          — {bugId | itemId, mitigation, owner, fixDate}. bugId: an open bug of origin pr /
-#                          worsened. itemId: a `blocked` item that isn't critical. "GO with deferrals" needs at
+#   deferrals[]          — {bugId | itemId, mitigation, owner, fixDate}. bugId: an open bug of origin pr
+#                          (a regression is a NO-GO, never deferred). itemId: a `blocked` item that isn't critical. "GO with deferrals" needs at
 #                          least one; a clean GO has none, and no open bug of the PR may be left out.
 #   releaseSteps[]       — {step, owner, when}; never affects the verdict.
 #   expectedCorrections[]— {itemId, was, now, basis, source}. basis: base-build (artifactRefs from a build
@@ -72,8 +72,8 @@ for b in rows('bugs'):
         continue
     bugs[bid] = b
     origin = text(b, 'origin')
-    if origin not in ('pr', 'worsened', 'pre-existing'):
-        fails.append(f'bug {bid}: origin must be pr, worsened or pre-existing (got {origin or "nothing"})')
+    if origin not in ('pr', 'regression', 'pre-existing'):
+        fails.append(f'bug {bid}: origin must be pr, regression or pre-existing (got {origin or "nothing"})')
     elif origin == 'pre-existing' and not text(b, 'originProof'):
         fails.append(f'bug {bid}: pre-existing without originProof — how was it seen without this PR?')
 
@@ -101,7 +101,9 @@ if kind == 'deferrals' and not deferred:
 if kind in ('go', 'deferrals'):
     named = {text(d, 'bugId') for d in rows('deferrals')}
     for bid, b in bugs.items():
-        if text(b, 'origin') in ('pr', 'worsened') and bid not in named:
+        if text(b, 'origin') == 'regression':
+            fails.append(f'bug {bid}: the PR broke behaviour that worked without it — NO-GO, whatever the severity; it can\'t be deferred')
+        elif text(b, 'origin') == 'pr' and bid not in named:
             fails.append(f'bug {bid}: an open defect of this PR under a GO, not in `deferrals` — fix it, defer it with owner and date, or NO-GO')
     failed = [i for i, r in results.items() if text(r, 'result').lower().startswith('fail')]
     explained = {str(i) for b in bugs.values() for i in b.get('itemIds') or []}

@@ -104,7 +104,8 @@
 > Define the verdict in advance, measured against fixed thresholds rather than judged after the fact. Approved together with the items. Any unmet criterion → NO-GO.
 
 **Mandatory core — locked (neither QA nor the user may weaken or remove these):**
-- [ ] 0 open blocker/major bugs **of this PR** (introduced or made worse by it, or what the ticket asks to fix)
+- [ ] 0 open blocker/major bugs **of this PR** (introduced by it, or what the ticket asks to fix)
+- [ ] 0 regressions of any severity: nothing that worked without the PR is broken or worse with it
 - [ ] All Smoke (critical path) items pass
 - [ ] Critical-path coverage = 100% (no critical item left blocked / not executed)
 - [ ] Every explicit AC covered & passing on a live observation; a failure caused only by a bug that exists without the PR doesn't count *(N/A only if the run is flagged `exploratory — no AC`; verdict then capped at ⚠️ GO (exploratory))*
