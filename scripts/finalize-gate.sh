@@ -199,15 +199,21 @@ check_state() {
     "$here/verify-stand.sh" "$state" >/dev/null 2>&1 || fails="$fails STAND"
   fi
 
+  # Verdict gate — runs started on 2.78.2 or later (their run-state declares `finish`).
+  finish="$(jq -r '.finish // empty' "$state" 2>/dev/null || true)"
+  if [ -n "$finish" ]; then
+    "$here/verify-verdict.sh" "$state" >/dev/null 2>&1 || fails="$fails VERDICT"
+  fi
+
   if [ -n "$fails" ]; then
-    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, or a build/login that wasn't checked). Fix and re-verify before merging."
+    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, a build/login that wasn't checked, or a verdict its records don't support). Fix and re-verify before merging."
   fi
 
   if [ -z "$check" ] && [[ "$(verdict_of "$report_json" "$report")" == NO* ]] && lands_branch "$state_branch" "$cur_branch"; then
     block "the verdict of this QA run is NO-GO — fix the findings and re-test (pushing fixes to '${state_branch:-the branch}' is allowed). Merging anyway is the user's decision: they do it themselves, in their own terminal or on GitHub"
   fi
 
-  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
   exit 0
 }
 

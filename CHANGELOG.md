@@ -18,7 +18,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   verdict it now blocks `git merge` of the branch, `gh pr merge` and a push into another branch. Pushing fixes
   to the branch itself and merging the base branch into it stay allowed.
 
+- **"GO with deferrals" with nothing of the PR deferred.** A real run stayed there for three rounds over two wrong
+  expectations in its checklist and a release step. Only the PR's own open defects and non-critical blocked
+  items lower the verdict now; bugs that exist without the PR, release steps and corrected expectations are
+  recorded separately. An expectation is corrected only on proof from outside the PR (the build without it, the
+  ticket, the user), and a question about it is asked during the run, not left in the report.
+
 ### Added
+- Verdict gate `verify-verdict.sh`, run by the merge gate for runs started on this version.
 - `qa-bundle.sh state set <run-state> key=value …` updates the run-state; `finalize-gate.sh --check <run-state>`
   runs one run's gates by hand.
 

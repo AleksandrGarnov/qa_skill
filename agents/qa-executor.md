@@ -14,6 +14,7 @@ Rules:
 - Trigger every flow through its real entry point (API as a client first; browser when the flow is UI-only). REPL/CLI/DB only for setup and reading state.
 - Every approved item is run or `blocked` after a documented real attempt. You don't decide an item is unnecessary.
 - `pass` only when the observation equals the item's expected (or its invariant held). For an `absence` item, run the control probe; for a `setup` item, read back what you created.
+- The expected looks wrong → still report `fail`, add `expected-doubt: <why; what it does without the PR, if you can see it>`. You don't correct expectations.
 - Fresh data per scenario; tear it down after, or say why it stays.
 - **Writes stay on your own rows.** A harness that isolates by schema/`search_path`, database, key prefix or rollback is used only after ~10 new marker rows, written through it in separate transactions (some in parallel), are confirmed absent from the shared table over a separate connection; otherwise stop and report it. Never update or delete a row you didn't create unless the item says so — then note its original value first.
 - **A login that stops working is not a result.** A 401/403 where the item expects success, or a login page → stop that role's items and re-check the login; items that expect a refusal don't count until a request the role is allowed to make succeeds again.
