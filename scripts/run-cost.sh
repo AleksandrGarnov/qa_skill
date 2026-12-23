@@ -9,7 +9,8 @@
 #
 # Usage:
 #   run-cost.sh record <run-state.json> [--once] [--ledger F] [--projects-root D] [--now ISO]   # append one row
-#       --once: no second row for a round whose report hasn't changed since its row — safe to repeat
+#       --once: no second row for a round whose report hasn't changed since its row — safe to repeat.
+#       Work after the verdict (a changed report) gets its own row, and the line ends with the round's total.
 #   run-cost.sh owns <transcript> <bundle-dir>   # exit 0 when that session runs the bundle's task (run-finish.sh)
 #   run-cost.sh hook    # SubagentStop hook (hooks.json): event JSON on stdin; when the qa-reporter agent
 #                       # finishes with a verdict, records the round and shows the COST line. Always exits 0.
@@ -150,6 +151,18 @@ def recorded(ledger, task, report):
         return None
     return last if parse_ts(last[8]).timestamp() >= int(os.stat(report).st_mtime) else None
 
+def round_total(ledger, task, run):
+    """" · round total ≈ $25.12 (20.68 + 4.44)" once the round has more than one row: work after the verdict."""
+    spent = []
+    for row in open(ledger, encoding="utf-8"):
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) >= 9 and cells[1] == task and cells[2] == run and re.fullmatch(r"[\d.]+\*?", cells[7]):
+            spent.append(cells[7])
+    if len(spent) < 2:
+        return ""
+    star = "*" if any(s.endswith("*") for s in spent) else ""
+    return f" · round total ≈ ${sum(float(s.rstrip('*')) for s in spent):.2f}{star} ({' + '.join(spent)})"
+
 def own_session(text, task_dir, task):
     """A session counts for the task if its test-iteration invocation names the task, or — when it was
     invoked without a task (a resume) — if its own tool calls touched the task's runs dir. A bare mention is
@@ -237,7 +250,7 @@ def record(o, pos):
     if o.get("once"):
         row = recorded(ledger, task, report_file(bundle))
         if row:
-            print(f"COST: {task} {row[2]} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded) -> {ledger}")
+            print(f"COST: {task} {row[2]} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded){round_total(ledger, task, row[2])} -> {ledger}")
             return
     since = last_until(ledger, task)
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
@@ -288,7 +301,7 @@ def record(o, pos):
         f.write(row)
     note = f" (unpriced models: {', '.join(sorted(unpriced))})" if unpriced else ""
     print(f"COST: {task} {run} ≈ ${usd} · {dur} · calls {len(main_calls)}/{len(sub_calls)} · peak ctx {fmt_m(peak)} "
-          f"· sessions {sessions}{note} -> {ledger}")
+          f"· sessions {sessions}{note}{round_total(ledger, task, run)} -> {ledger}")
 
 def hook(o):
     """SubagentStop: find the run-state named in the reporter's prompt and record the round once."""

@@ -43,7 +43,7 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 - **Raw outputs stay in the bundle** (`capture.sh`); replies quote proving lines and artifact ids, ≤ ~4 KB (executor ≤ ~6 KB).
 - A project's `CLAUDE.md` may set other caps; pass them in the prompt — the agent's `maxTurns` is the ceiling.
 
-**Cost is the operator's, not the task's.** When the reporter finishes with a verdict, a hook runs `run-cost.sh` (a `Stop` hook covers a report written without the reporter; the main session repeats it with `--once`, phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
+**Cost is the operator's, not the task's.** When the reporter finishes with a verdict, a hook runs `run-cost.sh` (a `Stop` hook covers a report written without the reporter; the main session repeats it with `--once`, phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). The user sees it on the second line of every message that announces a verdict, right under the verdict; a changed verdict shows the round's total. Cost never goes into the report, a ticket comment or a PR.
 
 ## Time budget (light ≤ 15 min · normal ≤ 30 · complex ≤ 40)
 

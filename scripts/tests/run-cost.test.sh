@@ -128,6 +128,19 @@ assert_eq "haiku 5.5, long prompt" '$0.50' "$(price claude-haiku-5-5 1000000 0 0
 assert_eq "haiku 5.5, short prompt" '$0.01' "$(price claude-haiku-5-5 100000 0 0)"
 assert_eq "a future minor version isn't priced as its predecessor" '$0.00*' "$(price claude-opus-5-9 1000000 0 0)"
 
+# --- work after the verdict: own row, round total ---
+rt="$tmp/rt"; rb="$rt/.claude/test-docs/runs/pay-6/pay-6-r1"; mkdir -p "$rb" "$rt/root/x"
+printf '{"runId":"pay-6-r1","currentRound":"R1","bundleDir":"%s"}\n' "$rb" > "$rt/s.json"
+{ printf '{"type":"user","timestamp":"2026-01-01T09:00:00Z","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>PAY-6</command-args>"}}\n'
+  line q1 2026-01-01T10:00:00Z claude-opus-5-6 1000000 0 0; line q2 2026-01-01T13:00:00Z claude-opus-5-6 500000 0 0; } > "$rt/root/x/s.jsonl"
+rec() { TZ=UTC "$RC" record "$rt/s.json" --once --ledger "$rt/l.md" --projects-root "$rt/root" --now "$1"; }
+echo '{"verdict":"NO-GO"}' > "$rb/report.json"; TZ=UTC touch -t 202601011100 "$rb/report.json"
+assert_eq "one row: no round total" "0" "$(rec 2026-01-01T12:00:00Z | grep -c 'round total')"
+echo '{"verdict":"GO"}' > "$rb/report.json"; TZ=UTC touch -t 202601011330 "$rb/report.json"
+assert_contains "changed verdict: the rework and the round's total" "round total ≈ \$6.00 (4.00 + 2.00)" "$(rec 2026-01-01T14:00:00Z)"
+assert_contains "repeat shows the total too" "(already recorded) · round total ≈ \$6.00" "$(rec 2026-01-01T14:05:00Z)"
+assert_contains "the new row carries the new verdict" "| GO |" "$(tail -1 "$rt/l.md")"
+
 # --- SubagentStop hook ---
 hp="$tmp/my proj"; hb="$hp/.claude/test-docs/runs/pay-8/pay-8-r1"; mkdir -p "$hb" "$hp/.claude/qa-runs"
 hs="$hp/.claude/qa-runs/pay-8.json"; printf '{"runId":"pay-8-r1","currentRound":"R1","bundleDir":"%s"}\n' "$hb" > "$hs"
