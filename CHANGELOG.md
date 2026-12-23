@@ -18,6 +18,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a free place: 2 batches and 1 blind re-run at once over all runs and projects, places split evenly between runs, no
   tokens spent while waiting. A run with a stand of its own sets `standQueue=<name>` and gets its own queue.
 
+### Changed
+- **A run no longer waits for your "ok" on the checklist.** It freezes the list after the independent completeness
+  review, says in one line what was locked and starts testing. To approve it first, say so in the request ("show me
+  the checklist first") or in the project's `CLAUDE.md`. Questions the verdict depends on are still asked, and the
+  mandatory core still can't be weakened.
+
 ### Fixed
 - **The code review came back in pieces.** The built-in `/code-review` works in the background, so the reviewer
   answered first without it and later with only an addition. It now returns one merged list, marked

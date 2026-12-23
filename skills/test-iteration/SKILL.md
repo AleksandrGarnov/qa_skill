@@ -101,7 +101,7 @@ The steps live in the phase files. **`Read` the phase file when you enter the ph
 
 | Phase | Steps | File | Ends at |
 |---|---|---|---|
-| 1 · plan | 1 context + prior tests · 2 branch + diff · 3–4 review + research · 4.5 adversarial · 4.7 interview · 5 triage · 6 checklist + exit criteria · 6.5 completeness review · 7 approval + freeze | [phase-1-plan.md](references/phase-1-plan.md) | checkpoint (a) |
+| 1 · plan | 1 context + prior tests · 2 branch + diff · 3–4 review + research · 4.5 adversarial · 4.7 interview · 5 triage · 6 checklist + exit criteria · 6.5 completeness review · 7 freeze (approval only on request) | [phase-1-plan.md](references/phase-1-plan.md) | checkpoint (a) |
 | 2 · run | 8 staging run · 8.5 blind re-execution · 8.6 closing build check | [phase-2-run.md](references/phase-2-run.md) | the report |
 | 3 · verdict | 9 report + fail-closed verdict · 10 re-test loop · 11 Jira summary · 12 learn from escapes | [phase-3-verdict.md](references/phase-3-verdict.md) | checkpoint (b) |
 
