@@ -191,21 +191,34 @@ PY
         ;;
       set)
         # state set <run-state> key=value …  — status, branch, currentRound, verdict, surfaces, knowledge,
-        # gates.<name>. A new currentRound also restarts the round's clock.
+        # gates.<name>, merged. A new currentRound also restarts the round's clock.
+        # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
+        # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
         state_file="${3:-}"
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
         shift 3
         python3 -I - "$state_file" "$@" <<'PY'
-import json, os, sys, time
+import json, os, subprocess, sys, time
 path, pairs = sys.argv[1], sys.argv[2:]
 state = json.load(open(path, encoding='utf-8'))
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')
-    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge') or (top == 'gates' and name)):
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
         state['roundStartedAt'] = int(time.time())
+        state.pop('merged', None)
+    if key == 'branch' and value != state.get('branch'):
+        state.pop('merged', None)
+    if key == 'merged':
+        name, _, commit = value.rpartition('@')
+        inside = name and commit and not (name + commit).startswith('-') and any(subprocess.run(
+            ['git', '-C', os.path.dirname(os.path.abspath(path)), 'merge-base', '--is-ancestor', commit, ref],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            for ref in (f'refs/remotes/origin/{name}', f'refs/heads/{name}'))
+        if not inside:
+            print(f'STATE-FAIL: {value!r} — expected <branch>@<commit> with the commit already in that branch (git fetch first?)', file=sys.stderr); raise SystemExit(1)
     if top == 'gates':
         state.setdefault('gates', {})[name] = value
     else:

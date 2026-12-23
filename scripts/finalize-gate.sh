@@ -37,6 +37,7 @@
 #     "journal": "<abs path>",    # journal.md -> enables the run-journal (JOURNAL) gate; declared = must exist
 #     "stand": "<abs path>",      # gates/stand.json -> enables the STAND gate (one build, proven logins); declared = must exist
 #     "branch": "<name>",
+#     "merged": "<shared branch>@<commit>",   # the task is already in it -> this run blocks nothing
 #     "gates": {"context":"pending|green|red", ...}
 #   }
 #
@@ -60,7 +61,7 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 # Only engage on a branch-finalizing action. Allow `git [global-opts] push|merge` — so
 # `git -C <dir> push`, `git -c k=v push`, `git --no-pager push` are NOT a silent bypass — plus
 # `gh pr merge`. Anything else: allow.
-git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]]|$)'
+git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]-]|$)'   # not merge-base / merge-tree: they only read history
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
 [ -n "$check" ] || grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 
@@ -95,7 +96,7 @@ verdict_of() {   # <report.json> <report.md>
 # fixes to the branch itself, or merging the base branch into it, is how the next round gets there.
 lands_branch() {   # <qa-branch> <current-branch>
   grep -qE "$gh_pr_merge" <<< "$cmd" && return 0
-  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]]|$)' <<< "$cmd"; then
+  if grep -qE '(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+merge([^[:alnum:]-]|$)' <<< "$cmd"; then
     [ -n "$1" ] && [ "$1" = "$2" ] && ! grep -qF -- "$1" <<< "$cmd" && ! grep -qE '(checkout|switch)[[:space:]]' <<< "$cmd" || return 0
   fi
   local dst
@@ -143,6 +144,16 @@ check_state() {
   if [ -z "$check" ] && [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
      && ! grep -qF "$state_branch" <<< "$cmd"; then
     exit 0   # operating on a different branch than this QA run — not our concern
+  fi
+
+  # The task is already in a shared branch (qa-bundle.sh state set merged=<branch>@<commit>): nothing is left to
+  # keep out of it, and guarding the shared branch would block everyone else's work. Checked again here — the
+  # commit must really be there. The verdict itself is not affected.
+  merged="$(jq -r '.merged // empty' "$state" 2>/dev/null || true)"
+  if [ -z "$check" ] && [[ "$merged" =~ ^([^-@][^@]*)@([0-9A-Za-z]+)$ ]]; then
+    for ref in "refs/remotes/origin/${BASH_REMATCH[1]}" "refs/heads/${BASH_REMATCH[1]}"; do
+      git -C "$(dirname "$state")" merge-base --is-ancestor "${merged##*@}" "$ref" 2>/dev/null && exit 0
+    done
   fi
 
   block() { echo "⛔ $([ -n "$check" ] && echo "QA GATES RED" || echo "MERGE BLOCKED by QA gate"): $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }

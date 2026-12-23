@@ -49,7 +49,7 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 
 The user's limit, from invocation to verdict: **15 minutes for a light task** (≤ 8 items in one journey — the size the main session runs itself, no executor batches), **30 for a normal one**, **40 for a complex one** (> 40 items or several services). Name the tier in one line at the freeze. Real runs took 85–104 minutes when work that could run in parallel ran in a line. So:
 - **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min) — it isn't optional: a light run has the same report, JSON sidecars and gates. The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
-- **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands; the checklist is drafted while the adversary runs.
+- **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands and has 10 minutes; the checklist is drafted while the adversary runs.
 - **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once (2 on a shared stand — phase 2); each batch's blind re-run starts when the batch returns.
 - **Phase 3 ≤ 6 min:** the reporter.
 - **Parallel unless blocked.** Everything that doesn't need another step's result runs at the same time; only a real dependency makes a step wait — and it waits only for what it needs:

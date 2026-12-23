@@ -385,7 +385,18 @@ printf '{"schemaVersion":1,"status":"planning","branch":"","manifestMd":"%s/none
 assert_eq "planning run with no known branch doesn't block others" "0" "$(rc 'git push origin x' "$tmp/plan.json")"
 printf '{"schemaVersion":1,"status":"planning","branch":"feature/q","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
 assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q' "$tmp/plan.json")"
+assert_eq "git merge-base only reads history -> allow" "0" "$(rc 'git merge-base --is-ancestor abc feature/q' "$tmp/plan.json")"
+assert_eq "merge-base followed by a real merge -> BLOCK" "2" "$(rc 'git merge-base a b; git merge feature/q' "$tmp/plan.json")"
+assert_eq "git merge at the end of the command -> BLOCK" "2" "$(rc 'git checkout main && git merge feature/q' "$tmp/plan.json")"
 bash "$GATE" --check "$tmp/plan.json" </dev/null >/dev/null 2>&1; assert_eq "--check reports a red run whatever the branch" "2" "$?"
+# --- a task that is already merged guards nothing ---
+rm_="$tmp/merged"; mkrepo "$rm_" develop; mkdir -p "$rm_/.claude/qa-runs"; in_="$(git -C "$rm_" rev-parse HEAD)"
+git -C "$rm_" checkout -q -b feature/z; git -C "$rm_" -c user.name=t -c user.email=t@t commit -q --allow-empty -m z; out_="$(git -C "$rm_" rev-parse HEAD)"
+mstate() { printf '{"schemaVersion":1,"status":"running","branch":"develop","merged":"%s","manifestMd":"%s/none.md"}\n' "$1" "$tmp" > "$rm_/.claude/qa-runs/z.json"; }
+mstate ""; assert_eq "shared branch recorded, not marked merged -> BLOCK" "2" "$(rc_cwd "git merge develop" "$rm_/.claude/qa-runs/z.json" "$rm_")"
+mstate "develop@$in_"; assert_eq "merged task -> allow" "0" "$(rc_cwd "git merge develop" "$rm_/.claude/qa-runs/z.json" "$rm_")"
+mstate "develop@$out_"; assert_eq "marked merged but the commit isn't there -> BLOCK" "2" "$(rc_cwd "git merge develop" "$rm_/.claude/qa-runs/z.json" "$rm_")"
+mstate "develop@$in_"; bash "$GATE" --check "$rm_/.claude/qa-runs/z.json" </dev/null >/dev/null 2>&1; assert_eq "merged: --check still reports red gates" "2" "$?"
 rm -rf "$tmp"
 
 echo "---"; echo "passed: $pass, failed: $fail"
