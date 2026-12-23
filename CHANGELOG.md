@@ -13,6 +13,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The stand gate accepted checks made after the fact.** A real run started its items without the login
   check; the gate would have been satisfied by a probe recorded at the end. Build and login checks must now
   precede the evidence they vouch for; items captured earlier are re-run.
+- **An old output could pass as fresh evidence.** Saving a finished output with `capture.sh … -- cat result.out`
+  gave it the time of the copy, so checks made after the fact still passed. The artifact now records when the
+  file was written, and the stand gate goes by that time.
+- **A harness could write to shared data.** Isolation (own schema, key prefix, rollback) must now be proven with
+  marker rows before anything else is written through it; in a real run it silently didn't hold behind a
+  connection pooler. This is an instruction, not a gate.
 - **The run's cost went missing** when the session forgot the last step. A `SubagentStop` hook now records it
   as soon as the reporter finishes with a verdict; `record --once` never adds a second row for the same report.
 - **Wrong cost and duration.** Claude Opus 5.6 and Sonnet 5.6 were priced as Opus 5 and Sonnet 5, Opus 4.x and

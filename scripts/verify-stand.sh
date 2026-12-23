@@ -14,7 +14,8 @@
 #            4xx — a dead login passes every "must be refused" item. A role that is only ever refused by
 #            design needs an OK end probe made after the last artifact;
 #   order  - both start checks come before the evidence they vouch for: an artifact cited by a passing row
-#            and captured earlier proves nothing about the build or login it ran on.
+#            and captured earlier proves nothing about the build or login it ran on. An output saved to a file
+#            and registered later counts from when the file was written (`producedAt`, set by capture.sh).
 #
 # Usage: verify-stand.sh <run-state.json>
 # Output: STAND-OK (exit 0) or a list of violations (exit 1).
@@ -42,7 +43,8 @@ artifacts = load(state.get('artifactsIndexJson'), 'artifacts.json').get('artifac
 rnd = str(state.get('currentRound') or '')
 fails = []
 
-captured = {str(a.get('id')): a.get('capturedAt') or '' for a in artifacts}
+# producedAt: capture.sh saved an output made earlier — it proves what the stand did then, not at the copy
+captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts}
 last_capture = max(captured.values(), default='')
 items = {str(i.get('id')): i for i in manifest.get('items') or []}
 passed = {}
