@@ -175,7 +175,8 @@ Verdict selection rules:
 >  "deferrals": [{"bugId": "BUG-01", "mitigation": "…", "ticket": "<key, or: to file: title>"},
 >                {"itemId": "21", "mitigation": "…", "owner": "…", "fixDate": "YYYY-MM-DD or a condition"}],
 >  "releaseSteps": [{"step": "…", "owner": "…", "when": "…"}],
->  "expectedCorrections": [{"itemId": "14", "was": "302", "now": "200", "basis": "base-build", "source": "…", "artifactRefs": ["…"]}]}
+>  "expectedCorrections": [{"itemId": "14", "was": "302", "now": "200", "basis": "base-build", "source": "…", "artifactRefs": ["…"]}],
+>  "unknownErrors": [{"error": "GET /search → 500", "tried": "<how a build without the PR was looked for>"}]}
 > ```
 > `status` starting with fixed / closed / withdrawn / rejected = not open. `itemIds` — the failed items the bug explains; under a GO every failed item needs one.
 
@@ -184,6 +185,12 @@ Verdict selection rules:
 
 | Item | Expected was | Correct expected | Basis (base-build / ticket / user) | Source |
 |------|--------------|------------------|------------------------------------|--------|
+
+## Errors of unknown origin
+> Seen during the run, and no build without the PR was within reach to compare. `none` when there are none; the final message names each. A bug confirmed to exist without the PR goes to *Found bugs*, not here. Mirrors `unknownErrors`.
+
+| Error | What was tried |
+|-------|----------------|
 
 ## Release steps
 > What to do at or after the rollout. Doesn't affect the verdict. Mirrors `releaseSteps`.

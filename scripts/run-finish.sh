@@ -5,7 +5,8 @@
 # the gates, record the cost). A real light run wrote its own report, announced GO and skipped all three.
 #
 # For each run-state this session works on (only those that declare `finish`, written by qa-bundle.sh init):
-#   1. no report written since the round started, or agents still running -> nothing;
+#   1. no report with a verdict written since the round started, or agents still running -> nothing. A stub (the
+#      plan step makes one for verify-coverage.sh) isn't a finished round: a real one used up the only reminder;
 #   2. gates not green -> sends the session back ONCE per round with what is missing;
 #   3. otherwise saves the report's bugs to <test-docs>/found-bugs.md (learned-checks.sh harvest), so the next run
 #      on the same files knows them, records the round's cost (run-cost.sh record --once) and shows both lines.
@@ -35,6 +36,22 @@ def load(path):
     except (OSError, ValueError):
         return {}
 
+VERDICT = re.compile(r'(?:verdict|вердикт)[^\w<"]*(?:NO[- ]?GO|GO(?![A-Za-z]))(?!\s*[/|])', re.I)   # not the template's "GO / … / NO-GO"
+
+def has_verdict(paths):
+    for p in paths:
+        if p.endswith('.json'):
+            v = load(p)
+            v = v.get('verdict') if isinstance(v, dict) else None
+            v = (v.get('label') or v.get('value')) if isinstance(v, dict) else v
+            if re.search(r'(?<![A-Z])GO(?![A-Z])', str(v or '').upper().replace('_', ' ')):
+                return True
+        else:
+            with open(p, encoding='utf-8', errors='replace') as f:
+                if VERDICT.search(f.read()):
+                    return True
+    return False
+
 def ours(bundle):
     r = subprocess.run(['bash', f'{here}/run-cost.sh', 'owns', transcript, bundle], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return r.returncode == 0
@@ -46,8 +63,9 @@ for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))
     if not bundle or not marker_path:
         continue
     rnd = str(state.get('currentRound') or 'R1')
-    reports = [os.path.getmtime(p) for p in (os.path.join(bundle, 'report.md'), os.path.join(bundle, 'report.json')) if os.path.isfile(p)]
-    if not reports or max(reports) < float(state.get('roundStartedAt') or 0):
+    files = [p for p in (os.path.join(bundle, 'report.md'), os.path.join(bundle, 'report.json')) if os.path.isfile(p)]
+    reports = [os.path.getmtime(p) for p in files]
+    if not reports or max(reports) < float(state.get('roundStartedAt') or 0) or not has_verdict(files):
         continue
     marker = load(marker_path)
     mine = marker.setdefault(rnd, {})
