@@ -150,6 +150,7 @@ for l in read(surf).splitlines() if os.path.isfile(surf) else []:
         files.append(f)
 code = [f for f in files if not re.search(r'(^|/)(tests?|spec|docs)/|\.(md|lock)$', f, re.I)]
 task = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(src))))
+day = datetime.date.fromtimestamp(os.path.getmtime(src))     # the report's day: old reports can be loaded later
 
 def esc(path):
     return re.sub(r'([.+()\[\]$^*?{}\\])', r'\\\1', path)
@@ -202,7 +203,7 @@ with open(store, 'a+', encoding='utf-8') as f:
         if x['bug'].lower() in ids or cause in causes:
             continue
         ids.add(x['bug'].lower()); causes.add(cause); n += 1; added += 1
-        f.write(f"| {n} | {x['comp']} | {x['what']} | {x['sev']} | {x['bug']} | {', '.join(x['paths'])} | {datetime.date.today()} |\n")
+        f.write(f"| {n} | {x['comp']} | {x['what']} | {x['sev']} | {x['bug']} | {', '.join(x['paths'])} | {day} |\n")
 print(f'FOUND-BUGS: {added} new' + (f' -> {store}' if added else ''))
 PY
     ;;

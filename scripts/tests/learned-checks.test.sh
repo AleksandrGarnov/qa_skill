@@ -112,6 +112,9 @@ assert_eq "changed file named by the bug -> its path" 'app/Services/PayoutServic
 assert_eq "a pipe in the title keeps the row whole" '[Payout] paid / twice · PayoutService::pay · no lock' "$(row SHOP-1-BUG-01 4)"
 assert_eq "id without a task gets one" "minor" "$(row shop-1:BUG-02 5)"
 assert_eq "no file named -> the change's code, not its tests" 'app/Services/PayoutService\.php, app/Http/Cart\.php' "$(row SHOP-1-BUG-03 7)"
+mkdir -p "$tmp/old/runs/shop-9/r1"; cp "$b/report.md" "$tmp/old/runs/shop-9/r1/report.md"; touch -t 202601151200 "$tmp/old/runs/shop-9/r1/report.md"
+"$LC" harvest "$tmp/old/fb.md" "$tmp/old/runs/shop-9/r1/report.md" >/dev/null
+assert_eq "an old report keeps its own date" "3" "$(grep -c '| 2026-01-15 |' "$tmp/old/fb.md")"
 sed 's/SHOP-1-BUG-01/SHOP-1-BUG-11/' "$b/report.md" > "$b/again.md"
 assert_eq "same fingerprint under a new id isn't added" "FOUND-BUGS: 0 new" "$("$LC" harvest "$fb" "$b/again.md")"
 b2="$tmp/docs/runs/shop-2/shop-2-r1"; mkdir -p "$b2"; echo 'app/Services/PayoutService.php::pay' > "$b2/surfaces.txt"; echo 'app/Other.php' > "$b2/other.txt"
