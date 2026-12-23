@@ -5,7 +5,7 @@
 # It records, per component, the outcome of each QA cycle — a clean GO, or an ESCAPE (a defect that
 # slipped past a GO and later surfaced, recorded by step 12). The "streak" is the number of clean GOs
 # in a row since the last escape for that component. A high streak is the signal that the agent layer
-# handles that task class reliably enough to lower presence (auto-approve / ZTE) — while the merge-gate
+# handles that task class reliably enough to lower presence — while the merge-gate
 # hook still physically enforces the gates, so confidence lowers ceremony, never the safety floor.
 #
 # Plain markdown + awk, same shape as learned-checks.sh — no model, no embeddings.
@@ -82,9 +82,9 @@ case "$cmd" in
     case "$thr" in ''|*[!0-9]*) echo "threshold must be a positive integer, got: $thr" >&2; exit 2;; esac
     s="$(compute_streak "$comp")"
     if [ "$s" -ge "$thr" ]; then
-      echo "READY-FOR-PRESENCE-REDUCTION: '$comp' has $s clean GO(s) in a row (>= $thr). A task in this class is a candidate for auto-approve / ZTE — the merge-gate hook still enforces the gates. Lowering presence is the user's explicit opt-in, not automatic."
+      echo "READY-FOR-PRESENCE-REDUCTION: '$comp' has $s clean GO(s) in a row (>= $thr). The merge-gate hook still enforces the gates."
     else
-      echo "KEEP-PRESENCE: '$comp' at $s/$thr clean GO(s) — keep manual approval (step 7)."
+      echo "KEEP-PRESENCE: '$comp' at $s/$thr clean GO(s) — no clean streak yet, or an escape reset it: say so in the step-7 line."
     fi
     ;;
   list)

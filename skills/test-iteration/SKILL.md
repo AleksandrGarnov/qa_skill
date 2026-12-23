@@ -50,7 +50,7 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 The user's limit, from invocation to verdict: **15 minutes for a light task** (≤ 8 items in one journey — the size the main session runs itself, no executor batches), **30 for a normal one**, **40 for a complex one** (> 40 items or several services). Name the tier in one line at the freeze. Real runs took 85–104 minutes when work that could run in parallel ran in a line. So:
 - **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min) — it isn't optional: a light run has the same report, JSON sidecars and gates. The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
 - **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands and has 10 minutes; the checklist is drafted while the adversary runs.
-- **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once (2 on a shared stand — phase 2); each batch's blind re-run starts when the batch returns.
+- **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once (2 on a shared stand, counted over all runs by `stand-queue.sh` — phase 2); each batch's blind re-run starts when the batch returns.
 - **Phase 3 ≤ 6 min:** the reporter.
 - **Parallel unless blocked.** Everything that doesn't need another step's result runs at the same time; only a real dependency makes a step wait — and it waits only for what it needs:
 
@@ -101,7 +101,7 @@ The steps live in the phase files. **`Read` the phase file when you enter the ph
 
 | Phase | Steps | File | Ends at |
 |---|---|---|---|
-| 1 · plan | 1 context + prior tests · 2 branch + diff · 3–4 review + research · 4.5 adversarial · 4.7 interview · 5 triage · 6 checklist + exit criteria · 6.5 completeness review · 7 approval + freeze | [phase-1-plan.md](references/phase-1-plan.md) | checkpoint (a) |
+| 1 · plan | 1 context + prior tests · 2 branch + diff · 3–4 review + research · 4.5 adversarial · 4.7 interview · 5 triage · 6 checklist + exit criteria · 6.5 completeness review · 7 freeze (approval only on request) | [phase-1-plan.md](references/phase-1-plan.md) | checkpoint (a) |
 | 2 · run | 8 staging run · 8.5 blind re-execution · 8.6 closing build check | [phase-2-run.md](references/phase-2-run.md) | the report |
 | 3 · verdict | 9 report + fail-closed verdict · 10 re-test loop · 11 Jira summary · 12 learn from escapes | [phase-3-verdict.md](references/phase-3-verdict.md) | checkpoint (b) |
 

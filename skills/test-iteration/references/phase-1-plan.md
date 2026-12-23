@@ -35,11 +35,11 @@ Read `CLAUDE.md`: stack, **base branch**, **staging target** (+ any version/comm
 "${CLAUDE_PLUGIN_ROOT}/scripts/prior-tests.sh" <test-docs-path> <KEY> [branch]   # PRIOR-DOCS / NONE / DOCS-PATH-MISSING
 ```
 plus the **Jira discussion** and **PR comments** (`gh pr view <PR> --comments`, skim bots). A status like *Awaiting / Returned testing* = a re-test: prior findings become **priority re-checks** (re-verified **live** on the current build; "fixed but not re-verified" = open) **matched by their `Fingerprint`** (component · symbol · root cause — stable across code drift), their components become hotspots, and you diff tested-commit↔HEAD. Continue that history (step 10), don't restart.
-**Confidence check (presence advice — never auto-acts).** Read this task class's track record to inform how much human presence step 7 needs:
+**Confidence check (presence advice — never auto-acts).** Read this task class's track record:
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/confidence.sh" suggest <test-docs-path>/qa-confidence.md "<changed-component>"
 ```
-`READY-FOR-PRESENCE-REDUCTION` = a long streak of clean GOs that never escaped → **offer** the user a lower-presence/auto-approve run at step 7 (the merge-gate still enforces the gates). `KEEP-PRESENCE` = manual approval as usual. This only *surfaces an option*; lowering presence is always the user's explicit opt-in.
+`READY-FOR-PRESENCE-REDUCTION` = a long streak of clean GOs that never escaped (the merge gate still enforces the gates). `KEEP-PRESENCE` = no such streak yet, or an escape reset it: say so in the step-7 line, so the user can ask to see the checklist first.
 **Done when:** you know stack/base/staging, the AC/repro (or that they're missing), whether this is fresh or a re-test — `prior-tests.sh` run, discussion + PR comments read — and you've read the component's confidence streak.
 
 ### 2. Branch + diff (deterministic)
@@ -78,10 +78,11 @@ Build the candidate checks in this order, then consolidate:
 ``` **Pull the project's learned checks** — distilled from past real outcomes — for the changed components, and fold every matching one in (this is how the system gets smarter run-over-run, not a blank slate each time):
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" match <test-docs-path>/learned-checks.md <changed-component-keywords…>
+"${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" match-surfaces <test-docs-path>/found-bugs.md <bundle>/surfaces.txt   # bugs earlier tasks hit in these files (no file yet → NONE)
 "${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh"   match-surfaces <test-docs-path>/qa-knowledge.md <bundle>/surfaces.txt   # the risks of the files this change touches — the same rule the merge gate applies
 "${CLAUDE_PLUGIN_ROOT}/scripts/qa-knowledge.sh"   match <test-docs-path>/qa-knowledge.md   <changed-component-keywords…>   # plus any component you name by keyword
 ```
-A matching learned check that you *don't* fold in is a coverage gap the step-6.5 review flags. For each **qa-knowledge** hit (a component's known recurring risk — built by the `qa-learn` skill from prior docs), **bias technique selection toward the required technique** and record a row in the manifest's `## Learned risks` section (covering item/technique, or a reasoned `N/A`) — `verify-learned.sh` blocks the merge if a changed component's known risk is left unaddressed.
+A matching learned check that you *don't* fold in is a coverage gap the step-6.5 review flags. A **found-bugs** row says what broke in this file before: does this change touch the same mechanism? Yes → an item that would catch it again (name the bug in the item); no → one line `<bug> — N/A: <reason>` under `## Learned risks`. The step-6.5 reviewer gets these rows too. For each **qa-knowledge** hit (a component's known recurring risk — built by the `qa-learn` skill from prior docs), **bias technique selection toward the required technique** and record a row in the manifest's `## Learned risks` section (covering item/technique, or a reasoned `N/A`) — `verify-learned.sh` blocks the merge if a changed component's known risk is left unaddressed.
 7. **Define the oracle per check — expected result, sourced independently.** For every item (above all computed/money/aggregated/state) write the *expected* value **and its source**, where the source is **anything but the implementation under test** (hand calc, spec formula, invariant, reference impl, trusted historical) — "whatever the code returns" is a mock one level up, not an oracle. When the answer can't be pre-computed, use a **metamorphic / property invariant** instead. Invariant patterns + full guidance: **[test-oracle.md](test-oracle.md)**. Carry expected + source into the manifest so step-9 checks the observation *against it*, not against plausibility.
 8. **Reconcile + map — every changed surface gets a check (Test-Gap).** Anchor each AC to ≥1 check (an AC with none is a gap). **Compare the ticket with the diff and type every difference** (the brief's `## Ticket vs diff` lists them as facts) in the manifest's `### Scope & impact` block: `match` · `scope-reduction` (an AC the diff doesn't implement — a FAIL candidate, not a footnote) · `scope-expansion` (the diff does more than asked — it still needs items) · `interpretation-gap` (built differently from what the AC most plausibly means) · `undocumented` (behaviour the ticket never mentions). Every non-`match` line goes to an item or a PO question. **Label each dependent outside the diff** (`blast-radius.sh` callers, readers of a changed table/field/event): `[FACT]` (a code link you read, `evidence: file:line`) · `[HYPOTHESIS]` (a plausible link, with the evidence that suggests it — still gets an item) · `[UNKNOWN]` (no link found either way — a PO/dev question, never silently dropped). `verify-context.sh` fails the manifest without this block. Then enumerate the **changed behaviour-surfaces** deterministically and map each to ≥1 item — this is what stops a large diff from collapsing into a handful of checks:
 ```bash
@@ -102,7 +103,7 @@ The manifest opens with a **`## Context` block you fill by running the tools** (
 
 It also carries a **`## Technique coverage`** table (a numeric claim per enumerable technique used — decision-table/state-transition/pairwise/boundary) and a **`## Changed-surface coverage`** table — freeze the `changed-surfaces.sh` output (step 6.8) as its rows and map each surface to its covering item ID(s) or a reasoned `N/A`. Together these are the coverage-scaling contract: a big change cannot be "covered" by a handful of items, and a complex technique cannot be claimed without stating how much of its space it covered.
 
-Then gate the manifest **before showing it for approval** (freeze the surfaces list to a file first, so the gate and the merge-hook re-check against it):
+Then gate the manifest **before freezing it** (freeze the surfaces list to a file first, so the gate and the merge-hook re-check against it):
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" <branch> [base] > <bundle>/surfaces.txt   # freeze the surface set
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-context.sh"  <manifest.md>                # must print CONTEXT-OK
@@ -123,10 +124,14 @@ Fold real findings back; re-run once if material; cap at 2 rounds. No subagent �
 **Probe the reviewer** (silent omission is hard to catch — [verifier-reliability.md](verifier-reliability.md)): hand it a checklist with **one planted, known gap** (an uncovered AC / a changed symbol with no item). If the review doesn't surface it, it isn't sensitive enough to trust — strengthen the prompt and re-run before believing "nothing missing". Record the probe was caught.
 **Done when:** the reviewer caught the planted probe; the checklist passed an independent (or explicit self-) completeness review; gaps closed or recorded.
 
-### 7. Approval — PAUSE (user required)
-Show the user the **manifest** (journeys + items) + exit criteria (post-6.5) and **wait for "ok" or edits before testing**. They approve scope and thresholds but **cannot weaken the mandatory core**. Don't proceed without explicit confirmation.
+### 7. Freeze the checklist (no approval by default)
+Once 6.5 passed, **freeze the manifest and go straight on to testing — don't ask for an "ok" and don't wait**. Show the user what was locked in one short line: item count, journeys, exit criteria, the path to the manifest. They can stop the run or send edits at any time; an edit is applied to the items not run yet and logged in the journal.
 
-**Approval waived in the run request.** If the user's run request says the checklist needs no approval (e.g. "чек-лист можно не согласовывать", "don't wait for checklist approval"), that sentence is the "ok": don't stop. Log `approval: waived by user — "<their words>"` in the journal, freeze the manifest once 6.5 passed, and go straight on. Show the frozen manifest in one short line (item count, journeys, exit criteria) so the user sees what was locked. The mandatory core stays as is. No such sentence in the request → wait, as above. On "ok" the manifest is **frozen** — it's the contract; the step-9 report must account for every item ID in it.
+**Approval on request.** Stop here and wait for "ok" or edits only when the user's run request or the project's `CLAUDE.md` asks for it ("согласуй чек-лист", "show me the checklist first"). Then show the full manifest (journeys + items) + exit criteria. Log which it was: `approval: not requested` / `approval: ok by user — "<their words>"`.
+
+Either way nobody weakens the **mandatory core**, and no approval doesn't mean no questions: an expected result or a business rule the verdict depends on and nobody has settled is still asked (4.7, phase 2), and so is any access the user hasn't granted (production, someone else's data).
+
+**Freeze before the first item runs** — with nobody approving the list, this is what keeps it from being fitted to the results. Frozen = the contract: the step-9 report accounts for every item ID in it, and an item added later is marked as added during the run.
 
 On freeze, record it in the run-state. The bundle and the run-state exist since step 1 (`qa-bundle.sh init` made both), so the merge-gate hook already guards the branch:
 ```bash

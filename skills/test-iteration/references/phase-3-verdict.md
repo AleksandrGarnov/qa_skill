@@ -44,6 +44,10 @@ A real run with no defect from its PR stayed at "GO with deferrals" for three ro
 "${CLAUDE_PLUGIN_ROOT}/scripts/confidence.sh" record <test-docs-path>/qa-confidence.md "<component>" go "<adw/run id>"
 ```
 Record GO **only** for a clean GO — never for `GO with deferrals`, `exploratory`, or NO-GO (those aren't the reliability signal).
+**Every bug found is remembered, whatever the verdict.** The `Stop` hook adds the report's bugs to `<test-docs-path>/found-bugs.md` (component, what broke, code paths from the `Fingerprint` and the changed files), and step 5 of any later task on those files reads them back. So put the class or file name in each `Fingerprint`. No hooks (manual install) → run it yourself:
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/learned-checks.sh" harvest <test-docs-path>/found-bugs.md <bundle>/report.md <bundle>/surfaces.txt
+```
 **Done when:** ledger + both orphan axes + Evidence column + self-audit + `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` + `GAP-OK` + `STAND-OK` + `VERDICT-OK`; verdict justified against the fixed criteria; a clean GO recorded to the confidence ledger.
 
 ### 10. Re-test loop (if not GO)

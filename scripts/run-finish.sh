@@ -7,7 +7,8 @@
 # For each run-state this session works on (only those that declare `finish`, written by qa-bundle.sh init):
 #   1. no report written since the round started, or agents still running -> nothing;
 #   2. gates not green -> sends the session back ONCE per round with what is missing;
-#   3. otherwise records the round's cost (run-cost.sh record --once) and shows the COST line to the user.
+#   3. otherwise saves the report's bugs to <test-docs>/found-bugs.md (learned-checks.sh harvest), so the next run
+#      on the same files knows them, records the round's cost (run-cost.sh record --once) and shows both lines.
 # What was done is kept in <bundle>/gates/finish.json. A user who stops the run anyway isn't held: the second
 # stop always goes through (the merge-gate hook still guards the branch).
 #
@@ -61,6 +62,13 @@ for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))
                            "sidecars and the manifest from evidence that already exists, then run the gates. Don't invent a check that wasn't made: run it "
                            "now or report it as not executed. If the verdict changes, tell the user. This reminder comes once per round.")
     if not reasons:
+        md, runs = os.path.join(bundle, 'report.md'), os.path.dirname(os.path.dirname(bundle.rstrip('/')))
+        if os.path.isfile(md) and os.path.basename(runs) == 'runs':
+            h = subprocess.run(['bash', f'{here}/learned-checks.sh', 'harvest', os.path.join(os.path.dirname(runs), 'found-bugs.md'), md,
+                                state.get('surfaces') or os.path.join(bundle, 'surfaces.txt')],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            if h.returncode == 0 and ' 0 new' not in h.stdout:
+                lines.append(h.stdout.strip())
         c = subprocess.run(['bash', f'{here}/run-cost.sh', 'record', path, '--once', '--projects-root', os.path.dirname(os.path.dirname(transcript))],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         if c.returncode == 0:

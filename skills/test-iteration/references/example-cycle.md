@@ -59,9 +59,9 @@ Exit criteria — **mandatory core (locked):** `open blocker/major of this PR ==
 
 A fresh `general-purpose` subagent — given only the diff, AC, the `changed-code → item` map, and the checklist — reports back: *"`clearCard` runs on logout too, but no item covers the logout path; AC4 only checks unticking."* Real gap → add an item: "Log out with a saved card → storage cleared · Trace → AC4". The author would not have caught their own omission; the objective second context did.
 
-## Step 7 — Approval
+## Step 7 — Freeze
 
-User approves checklist + exit criteria (the locked core can't be weakened), and answers the AC4 question: "yes, unticking must clear it." AC4 becomes explicit.
+The checklist is frozen and the run goes on (nobody asked to approve it; the locked core can't be weakened). The one open question was asked before the freeze, and the user answered on AC4: "yes, unticking must clear it." AC4 becomes explicit.
 
 ## Step 9 — Report (round R1, excerpt)
 
