@@ -89,6 +89,7 @@ new = {
     'report': p['REPORT-MD'], 'reportMd': p['REPORT-MD'], 'reportJson': p['REPORT-JSON'], 'artifactsIndexJson': p['ARTIFACTS-JSON'],
     'surfaces': p['SURFACES'], 'knowledge': knowledge if os.path.isfile(knowledge) else '', 'journal': p['JOURNAL-MD'],
     'stand': p['STAND-JSON'], 'finish': os.path.join(p['GATES-DIR'], 'finish.json'),
+    'history': os.path.join(p['GATES-DIR'], 'history.json'),
     'currentRound': 'R' + (m.group(1) if m else '1'), 'roundStartedAt': int(time.time()),
     'gates': dict.fromkeys(('context', 'coverage', 'report', 'evidence', 'gap', 'learned'), 'pending'),
 }

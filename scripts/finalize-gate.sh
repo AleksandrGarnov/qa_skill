@@ -36,6 +36,7 @@
 #     "knowledge": "<abs path>",  # qa-knowledge.md -> enables the Learned-risk (LEARNED) gate (needs surfaces too)
 #     "journal": "<abs path>",    # journal.md -> enables the run-journal (JOURNAL) gate; declared = must exist
 #     "stand": "<abs path>",      # gates/stand.json -> enables the STAND gate (one build, proven logins); declared = must exist
+#     "history": "<abs path>",    # gates/history.json -> enables the HISTORY gate (past bugs answered, no silently cut re-test)
 #     "branch": "<name>",
 #     "merged": "<shared branch>@<commit>",   # the task is already in it -> this run blocks nothing
 #     "gates": {"context":"pending|green|red", ...}
@@ -216,15 +217,21 @@ check_state() {
     "$here/verify-verdict.sh" "$state" >/dev/null 2>&1 || fails="$fails VERDICT"
   fi
 
+  # History gate — runs started on 2.79.1 or later (their run-state declares `history`).
+  history="$(jq -r '.history // empty' "$state" 2>/dev/null || true)"
+  if [ -n "$history" ]; then
+    "$here/verify-history.sh" "$state" >/dev/null 2>&1 || fails="$fails HISTORY"
+  fi
+
   if [ -n "$fails" ]; then
-    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, a build/login that wasn't checked, or a verdict its records don't support). Fix and re-verify before merging."
+    block "gate(s) not green:$fails — run them to see why (context not gathered, a dropped or not-executed checklist item, an incomplete report, invalid structured evidence, a build/login that wasn't checked, a verdict its records don't support, a past bug nobody answered, or a re-test that dropped scenarios). Fix and re-verify before merging."
   fi
 
   if [ -z "$check" ] && [[ "$(verdict_of "$report_json" "$report")" == NO* ]] && lands_branch "$state_branch" "$cur_branch"; then
     block "the verdict of this QA run is NO-GO — fix the findings and re-test (pushing fixes to '${state_branch:-the branch}' is allowed). Merging anyway is the user's decision: they do it themselves, in their own terminal or on GitHub"
   fi
 
-  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${history:+ · HISTORY-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
   exit 0
 }
 
