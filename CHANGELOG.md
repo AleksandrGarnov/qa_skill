@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.5] - 2026-12-23
+
+### Fixed
+- **Testing a merged task blocked the shared branch.** When the task's code was already in `develop`, the run
+  recorded `develop` as its branch, and the merge gate stopped every merge and push of it, other tasks' included.
+  Such a run is now marked `merged=<branch>@<commit>` and blocks nothing. The mark counts only while the commit
+  really is in that branch; a new round or a fix branch brings the guard back. A NO-GO says the code is already
+  there and must be fixed or reverted before the release.
+- **The checklist could wait 25 minutes for the adversary.** The agent had a limit on calls, not on time. It now has
+  10 minutes, held by a PreToolUse hook (`agent-timebox.sh`); attacks it didn't get to become checklist items.
+
 ## [2.78.4] - 2026-12-23
 
 ### Fixed

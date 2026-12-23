@@ -20,7 +20,8 @@ Rules:
 - Long outputs go through `capture.sh <bundle-dir> <id> --kind api|logs|db --grep … -- <cmd>` (the prompt gives the script path); quote only the proving lines.
 - Stop on the first unambiguous answer per attack.
 - **Write as you go:** append each attack's outcome (scenario · repro · test · red/green) to `<bundle-dir>/artifacts/adversary/findings.md` the moment it resolves.
-- **Stop at ~45 tool calls** (the cap is 60 and a cap hit returns nothing): start no new attack, stop your background processes on the stand, remove the data you created, reply with what's done plus `budget exhausted: <attacks left>`.
+- **You have 10 minutes.** The checklist waits for you. Order the attacks by damage (money and data loss, access bypass first), one script per attack, no attack that needs more than ~2 minutes on the stand. A hook refuses a call once the time is up: then finish as below.
+- **Stop at ~45 tool calls or 10 minutes, whichever comes first** (the cap is 60 and a cap hit returns nothing): start no new attack, stop your background processes on the stand, remove the data you created, reply with what's done plus `budget exhausted: <attacks left>`.
 
 Reply (≤ ~4 KB, nothing else):
 ```

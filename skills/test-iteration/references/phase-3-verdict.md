@@ -37,6 +37,8 @@ Write the report into **both** `report.md` (human audit artifact) and `report.js
 
 A real run with no defect from its PR stayed at "GO with deferrals" for three rounds over two wrong expectations and a release step; another got a NO-GO only for a major bug in a vendor package that production already had.
 
+**NO-GO on a task that is already merged** (`merged` in the run-state): nothing blocks it any more, so the first lines of your message and the report's summary say it outright — the code is already in `<branch>`; fix it or revert it before the next release.
+
 **On a clean ✅ GO**, record it to the confidence ledger — one row per changed component — so the trust streak that step 1 reads grows run-over-run (a clean GO is the positive signal; an escape later resets it at step 12):
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/confidence.sh" record <test-docs-path>/qa-confidence.md "<component>" go "<adw/run id>"
