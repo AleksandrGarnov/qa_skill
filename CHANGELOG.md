@@ -28,10 +28,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The code review came back in pieces.** The built-in `/code-review` works in the background, so the reviewer
   answered first without it and later with only an addition. It now returns one merged list, marked
   `skill: merged`, and only that one is used. Both readings stay: on real diffs each found major bugs the other missed.
-
-## [2.78.5] - 2026-12-23
-
-### Fixed
 - **Testing a merged task blocked the shared branch.** When the task's code was already in `develop`, the run
   recorded `develop` as its branch, and the merge gate stopped every merge and push of it, other tasks' included.
   Such a run is now marked `merged=<branch>@<commit>` and blocks nothing. The mark counts only while the commit
