@@ -48,6 +48,7 @@ assert_eq "init seeds the run journal" "yes" "$(grep -q '^## Resume here' "$jour
 printf 'my notes\n' >> "$journal_md"
 bash "$QB" init "$tmp/docs" "Feature/PROJ-123 Login" "Run 01" >/dev/null 2>&1
 assert_eq "re-init never overwrites the journal" "yes" "$(grep -q 'my notes' "$journal_md" && echo yes || echo no)"
+assert_eq "init prints the stand record path" "$gates_dir/stand.json" "$(printf '%s\n' "$bundle_out" | sed -n 's/^STAND-JSON: //p')"
 assert_eq "init creates artifacts index" "yes" "$(test -f "$artifacts_json" && echo yes || echo no)"
 assert_eq "init pre-creates manifest.md path parent" "yes" "$(test -d "$(dirname "$manifest_md")" && echo yes || echo no)"
 assert_match "manifest json path uses bundle dir" '^.*/manifest\.json$' "$manifest_json"

@@ -136,6 +136,7 @@ report_json="$(printf '%s\n' "$bundle" | sed -n 's/^REPORT-JSON: //p')"
 artifacts_json="$(printf '%s\n' "$bundle" | sed -n 's/^ARTIFACTS-JSON: //p')"
 surfaces_txt="$(printf '%s\n' "$bundle" | sed -n 's/^SURFACES: //p')"
 journal_md="$(printf '%s\n' "$bundle" | sed -n 's/^JOURNAL-MD: //p')"
+stand_json="$(printf '%s\n' "$bundle" | sed -n 's/^STAND-JSON: //p')"
 bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
 # freeze the changed-surface set into the bundle so the Test-Gap gate re-checks it at merge
 "${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "$ARGUMENTS" > "$surfaces_txt"
@@ -143,12 +144,12 @@ bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
 state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"
 knowledge="<test-docs-path>/qa-knowledge.md"; [ -f "$knowledge" ] || knowledge=""   # declare the learned-risk gate only when the knowledge base exists
 mkdir -p "$(dirname "$state")"
-printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
-  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "$knowledge" "$journal_md" \
+printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","stand":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
+  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "$knowledge" "$journal_md" "$stand_json" \
   > "$state"
 ```
-Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both.
+Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both. Every item in `manifest.json` names its `authRole` — the login it runs as (`customer`, `admin`, …) or `none` for an anonymous or non-HTTP check; step 8 proves each named login before the first item.
 
-The bundled **PreToolUse hook** (`finalize-gate.sh`) reads this file and blocks `git merge`/`git push`/`gh pr merge` until `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` pass (plus `GAP-OK` when `surfaces` is set, `LEARNED-OK` when `knowledge` is set, and the journal gate) — whatever the agent does. Every path declared in the run-state must exist on disk. (Merging via PR/CI instead? Point the hook's matcher at that action — see the hook comment.)
+The bundled **PreToolUse hook** (`finalize-gate.sh`) reads this file and blocks `git merge`/`git push`/`gh pr merge` until `CONTEXT-OK` + `REPORT-OK` + `COVERAGE-OK` pass (plus `GAP-OK` when `surfaces` is set, `LEARNED-OK` when `knowledge` is set, the journal gate, and `STAND-OK` when `stand` is set) — whatever the agent does. Every path declared in the run-state must exist on disk. (Merging via PR/CI instead? Point the hook's matcher at that action — see the hook comment.)
 
 **Checkpoint (a):** the frozen manifest + run-state are on disk — write `## Resume here` (`R1 · manifest frozen · next: step 8 entry criteria`) and go straight on to step 8 ([phase-2-run.md](phase-2-run.md)) in the same turn — no stop, no instructions to the user (SKILL.md → *Context hygiene*).

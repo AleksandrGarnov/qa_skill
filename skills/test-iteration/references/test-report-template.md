@@ -4,7 +4,7 @@
 **Date:** <date>
 **Environment:** <stage-url>
 **Base branch:** <main/develop>
-**Build / commit:** <build / commit-hash>
+**Build / commit:** <build / commit-hash> — unchanged from first to last item / changed at <UTC time>, items re-run: <ids> (`verify-stand.sh`)
 **Sidecars:** `report.json` mirrors this file for automation; keep the same checklist item IDs, AC IDs, and round labels in both.
 
 > **Right-size:** fill every section that applies to this change; a ceremony section with nothing to report on a small run (Deferred / Variances, Test data & environment, Best practices, Sign-off) is marked `N/A` or omitted. **Never skipped:** Verdict, the Coverage ledger, Checklist results, and the pre-verdict evidence self-audit.
@@ -57,7 +57,7 @@ Verdict selection rules:
 |---|------|---------------------------------------------------|--------|----------|-------|-------------------------------------------------------|
 | 1 | <item> | <the exact command / UI steps / API call you ran, verbatim> | pass / fail / blocked (unreachable / spec-question / not-run) / flaky / N/A (reason) / not executed | observed-data / api-response / log / code-read / unit:mocked / unit:integration / mock-ui | R1 | <actual request/response/log/observed value> |
 
-> `report.json` mirrors every row above as structured data keyed by the same item ID: `itemId`, `result`, `evidenceType`, `round`, and either `rawQuote` or `artifactRefs[]` — plus `blockedReason` on a `blocked` row, `controlQuote` / `controlArtifactRef` on a passing `absence` item, and `setupReadBack` / `setupReadBackRef` on a passing `setup` item. Runtime AC and critical-path corroboration are checked against that sidecar by `verify-evidence.sh`.
+> `report.json` mirrors every row above as structured data keyed by the same item ID: `itemId`, `result`, `evidenceType`, `round`, and either `rawQuote` or `artifactRefs[]` — plus `httpStatus` on an `api-response` row, `blockedReason` on a `blocked` row, `controlQuote` / `controlArtifactRef` on a passing `absence` item, and `setupReadBack` / `setupReadBackRef` on a passing `setup` item. Runtime AC and critical-path corroboration are checked against that sidecar by `verify-evidence.sh`.
 
 > `N/A` = genuinely doesn't apply (reason recorded at checklist time). An applicable check you couldn't run is **`blocked`** (a coverage gap), never `not executed`. `How run` must be the *actual* method you used — empty = the item wasn't done; a method that doesn't match the item = a proxy (not covered).
 > **Evidence** = how you know. A `pass` on `code-read` or `unit:mocked` alone, for a runtime-behaviour item, is not a pass — it's a gap. "Can't write" ≠ "can't read": cite a constraint only after a read-only attempt.

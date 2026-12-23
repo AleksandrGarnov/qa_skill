@@ -258,6 +258,22 @@ assert_eq "journal declared + clean -> allow (0)" "0" "$(rc "git merge feature/x
 assert_eq "journal declared + stand row open -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_jr "$tmp/journal_open.md")")"
 assert_eq "journal declared but file missing -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_jr "$tmp/nope_journal.md")")"
 
+# --- Stand (STAND) gate: engages only when the run-state declares stand.json ---
+state_stand() { python3 -I - "$(state_rich "$tmp/report_green.md" "$tmp/manifest_roles.json" "$tmp/report_http.json")" "$1" <<'STATE'
+import json, sys
+s = json.load(open(sys.argv[1])); s['stand'] = sys.argv[2]
+out = sys.argv[1].replace('state_rich', 'state_stand'); json.dump(s, open(out, 'w')); print(out)
+STATE
+}
+jq '.items[].authRole = "none"' "$tmp/manifest.json" > "$tmp/manifest_roles.json"
+jq '.results[0].httpStatus = 200' "$tmp/report.json" > "$tmp/report_http.json"
+sb="$tmp/standb"; mkdir -p "$sb"; printf 'deadbee' > "$tmp/version.txt"
+bash "$SCRIPT_DIR/verify-deploy.sh" "file://$tmp/version.txt" deadbee --bundle "$sb" --phase start --round R1 >/dev/null
+assert_eq "stand declared, no end check -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_stand "$sb/gates/stand.json")")"
+bash "$SCRIPT_DIR/verify-deploy.sh" "file://$tmp/version.txt" deadbee --bundle "$sb" --phase end --round R1 >/dev/null
+assert_eq "stand declared + same build at the end -> allow (0)" "0" "$(rc "git merge feature/x" "$(state_stand "$sb/gates/stand.json")")"
+assert_eq "stand declared but file missing -> BLOCK (2)" "2" "$(rc "git merge feature/x" "$(state_stand "$tmp/nope_stand.json")")"
+
 # --- Learned-risk (LEARNED) gate: engages only when run-state has knowledge + surfaces ---
 cat > "$tmp/kb.md" <<'MD'
 # QA knowledge base

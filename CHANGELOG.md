@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.0] - 2026-12-23
+
+### Added
+- **Login check before the run.** `auth-probe.sh` calls a protected endpoint without credentials (must be
+  refused) and with them (must be allowed), once per role the checklist uses. With a dead token every "must
+  be refused" item used to pass for the wrong reason. Secrets never reach argv, output or the record.
+- **Build check at the end of the run**, not only before it (step 8.6). A deploy that lands mid-run splits
+  the results across two builds; the affected items are re-run before a GO.
+- **Stand gate** `verify-stand.sh` (merge hook + step 9): one build from start to end, every login proven,
+  and a role whose passing API answers are all 4xx doesn't count without proof the login was still alive.
+  Runs started before this version don't declare `stand` and skip it.
+
+### Changed
+- `manifest.json` items name an `authRole` (`none` for anonymous); `api-response` rows in `report.json`
+  carry `httpStatus`.
+- `verify-deploy.sh` can record its result in the bundle and accepts a build id read by hand when the
+  project has no version endpoint. The two-argument call works as before.
+
 ## [2.77.0] - 2026-12-22
 
 ### Changed (time budget: light ≤ 15 min · normal ≤ 30 · complex ≤ 40)

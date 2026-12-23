@@ -88,6 +88,7 @@
 ## Entry criteria (check before the run starts)
 - [ ] Environment is available and responding (`<stage-url>`)
 - [ ] The required build/commit is deployed to it (`<commit>` — `verify-deploy.sh` confirms)
+- [ ] Every login the items use is proven: refused without credentials, allowed with them (`auth-probe.sh`, one per `authRole`)
 - [ ] Test data and accounts are ready (see the table below)
 
 > Start only after all entry criteria are met. If not met — the run is blocked.
