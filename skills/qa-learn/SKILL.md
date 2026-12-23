@@ -29,6 +29,8 @@ The `summary` is your worklist: components ranked by how much they've hurt, with
 ## 3. Curate — keep only what generalises (the whole point)
 A learning pass is a **seed, not gospel.** From the harvest, keep **high-signal** patterns; drop one-offs.
 
+`<test-docs-path>/found-bugs.md`, if it exists, already lists the bugs of past runs with their code paths (filled automatically) — start from it instead of re-reading those reports, and look for the same component or mechanism across several tasks.
+
 **→ learned-checks (concrete checks):**
 - **Recurring** — the same component + failure appears across **≥2 reports** → a standing weakness, not bad luck.
 - **GO-escapes** — bugs that surfaced after a GO (from `escapes`) — the most valuable, the process missed them.

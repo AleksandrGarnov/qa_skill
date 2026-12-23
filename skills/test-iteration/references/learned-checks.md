@@ -25,6 +25,20 @@ from `CLAUDE.md`): `<test-docs-path>/learned-checks.md`. Managed by `scripts/lea
 - **Enforce (step 6.5):** the independent completeness review is given the matching learned checks and
   flags any that weren't folded into the checklist — so a hard-won check can't quietly drop out.
 
+## Found bugs — the automatic half
+`learned-checks.md` needs someone to decide a check is worth keeping, so bugs from ordinary NO-GO runs never got there.
+`<test-docs-path>/found-bugs.md` needs no decision: after each round the `Stop` hook runs
+```bash
+learned-checks.sh harvest <test-docs>/found-bugs.md <bundle>/report.md <bundle>/surfaces.txt
+```
+One row per bug with its code paths; the same bug id or the same `Fingerprint` isn't added twice. Step 5 reads it by
+changed files, not by keyword — worst first, at most 12 rows, without this task's own bugs (they are its prior findings):
+```bash
+learned-checks.sh match-surfaces <test-docs>/found-bugs.md <bundle>/surfaces.txt
+```
+A row says what broke then, not whether it is fixed now. Old reports can be harvested the same way, one call each.
+A class of bug that keeps coming back belongs in `qa-knowledge.md` — `qa-learn` promotes it, with the user's ok.
+
 ## Row format
 | # | Component / area | Check (what to verify) | Why (the escape/recurrence that taught it) | Added |
 |---|------------------|------------------------|--------------------------------------------|-------|

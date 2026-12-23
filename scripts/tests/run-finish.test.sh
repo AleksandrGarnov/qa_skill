@@ -46,6 +46,9 @@ sd="$tmp/scripts"; mkdir -p "$sd"; cp "$D"/*.sh "$sd/"; printf '#!/usr/bin/env b
 session s3 SHOP-3
 b3="$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-3 shop-3-r1 feature/c | sed -n 's/^BUNDLE-DIR: //p')"
 sleep 1; echo '{"verdict":"NO-GO"}' > "$b3/report.json"
+printf '### SHOP-3-BUG-01 — [Cart] stale total\n- **Severity:** major\n- **Fingerprint:** `Cart · CartService::total · cached sum`\n' > "$b3/report.md"
 out="$(D="$sd"; fire s3)"
-has "green gates -> cost only" '{"systemMessage": "COST: shop-3' "$out"
+has "green gates -> bugs remembered" '{"systemMessage": "FOUND-BUGS: 1 new' "$out"
+has "green gates -> cost" 'COST: shop-3' "$out"
+has "bug in the project's store" "| SHOP-3-BUG-01 |" "$(cat "$p/.claude/docs/found-bugs.md")"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

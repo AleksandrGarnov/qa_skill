@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.79.0] - 2026-12-23
+
+### Added
+- **The plugin learns from every bug it finds.** Bugs reached the learning store only after an escape from a GO, or
+  when someone ran `qa-learn`, so what an ordinary NO-GO found was forgotten. After each round the Stop hook now
+  saves the report's bugs to the project's `found-bugs.md` with their code paths (`learned-checks.sh harvest`), and a
+  later task that touches the same files gets them at the checklist step, worst first
+  (`learned-checks.sh match-surfaces`).
+
+### Fixed
+- **The code review came back in pieces.** The built-in `/code-review` works in the background, so the reviewer
+  answered first without it and later with only an addition. It now returns one merged list, marked
+  `skill: merged`, and only that one is used. Both readings stay: on real diffs each found major bugs the other missed.
+
 ## [2.78.5] - 2026-12-23
 
 ### Fixed
