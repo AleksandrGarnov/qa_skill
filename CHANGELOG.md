@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.2] - 2026-12-23
+
+### Fixed
+- **A light run could finish outside every check.** A real 16-item run wrote its own report, announced GO and
+  never created the run-state, so the merge gate didn't guard the branch and no cost was recorded.
+  `qa-bundle.sh init` now creates the run-state together with the bundle, at the first step; the merge gate
+  guards the branch from then on.
+- **A verdict without green gates.** A new `Stop` hook (`run-finish.sh`) checks the gates when the session ends
+  its turn with a report on disk and sends it back once per round with what is missing. It then records the
+  round's cost, whoever wrote the report. Runs started before this version aren't affected.
+
+### Added
+- `qa-bundle.sh state set <run-state> key=value …` updates the run-state; `finalize-gate.sh --check <run-state>`
+  runs one run's gates by hand.
+
 ## [2.78.1] - 2026-12-23
 
 ### Fixed

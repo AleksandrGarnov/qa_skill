@@ -43,12 +43,12 @@ The agent file carries the rules and the reply contract, so the spawn prompt car
 - **Raw outputs stay in the bundle** (`capture.sh`); replies quote proving lines and artifact ids, ≤ ~4 KB (executor ≤ ~6 KB).
 - A project's `CLAUDE.md` may set other caps; pass them in the prompt — the agent's `maxTurns` is the ceiling.
 
-**Cost is the operator's, not the task's.** When the reporter finishes with a verdict, a hook runs `run-cost.sh` (the main session repeats it with `--once`, phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
+**Cost is the operator's, not the task's.** When the reporter finishes with a verdict, a hook runs `run-cost.sh` (a `Stop` hook covers a report written without the reporter; the main session repeats it with `--once`, phase 3), which prices the iteration from the transcripts — main session and every subagent — into a personal ledger outside the project (`~/.qa-skill/cost-ledger.md`). Cost never goes into the report, a ticket comment or a PR.
 
 ## Time budget (light ≤ 15 min · normal ≤ 30 · complex ≤ 40)
 
 The user's limit, from invocation to verdict: **15 minutes for a light task** (≤ 8 items in one journey — the size the main session runs itself, no executor batches), **30 for a normal one**, **40 for a complex one** (> 40 items or several services). Name the tier in one line at the freeze. Real runs took 85–104 minutes when work that could run in parallel ran in a line. So:
-- **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min). The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
+- **Light (≤ 15):** recon, research and review in parallel (≤ 5 min); the items run in the main session (≤ 7 min); the reporter (≤ 3 min) — it isn't optional: a light run has the same report, JSON sidecars and gates. The adversary still runs for any money/state/logic change (step 4.5) — in parallel with checklist drafting, never in a line before it.
 - **Normal / complex — phase 1 ≤ 12 min:** recon, research and review start in the same turn; the adversary starts the moment the brief lands; the checklist is drafted while the adversary runs.
 - **Phase 2 ≤ 15–20 min:** batches sized for ~10 minutes run up to 4 at once (2 on a shared stand — phase 2); each batch's blind re-run starts when the batch returns.
 - **Phase 3 ≤ 6 min:** the reporter.
@@ -91,7 +91,7 @@ Each task has its own run-state, so several runs — one per session — can wor
 state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"   # .claude/qa-runs/<task>.json
 "${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" resume "$state"
 ```
-Use the task key from the invocation (a ticket URL → its key); invoked without one, list the runs (`qa-bundle.sh runs "${CLAUDE_PROJECT_DIR:-.}"`) and take the one unfinished run, or ask which task when there are several. `RESUME-NONE` = a fresh run → phase 1, step 1. Otherwise it's a **continuing run**: the packet prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. Never read or write another task's run-state.
+Use the task key from the invocation (a ticket URL → its key); invoked without one, list the runs (`qa-bundle.sh runs "${CLAUDE_PROJECT_DIR:-.}"`) and take the one unfinished run, or ask which task when there are several. `RESUME-NONE` = a fresh run → phase 1, step 1. `status planning` = the checklist isn't frozen yet → continue phase 1; `status verdict` = the round is closed → a new request starts the next round (step 10). Otherwise it's a **continuing run**: the packet prints the round, the bundle paths, `## Resume here` and `## Left on stand`. Continue from the recorded step — don't redo approved steps or re-ask answered questions; grep the journal's log for an answer you need, don't read it whole. Say in one line where you're picking up. Never read or write another task's run-state.
 
 **Shared working copy.** Other sessions may be running other tasks in this checkout right now. Never `git checkout`/`switch`/`pull`/`reset`/`stash` in it — that moves the code under them. `git fetch` is fine. Read this task's code in its own detached worktree (the recon agent creates it; `qa-bundle.sh worktree <repo> <task> <commit>` prints `WORKTREE: <path>`).
 

@@ -352,5 +352,14 @@ assert_eq "legacy qa-run.json still counts next to qa-runs/ -> BLOCK (2)" "2" "$
 rm "$proj/.claude/qa-run.json"
 
 rm -rf "$tmp"
+# --- planning runs, --check ---
+tmp="$(mktemp -d)"
+printf '{"schemaVersion":1,"status":"planning","branch":"","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
+assert_eq "planning run with no known branch doesn't block others" "0" "$(rc 'git push origin x' "$tmp/plan.json")"
+printf '{"schemaVersion":1,"status":"planning","branch":"feature/q","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
+assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q' "$tmp/plan.json")"
+bash "$GATE" --check "$tmp/plan.json" </dev/null >/dev/null 2>&1; assert_eq "--check reports a red run whatever the branch" "2" "$?"
+rm -rf "$tmp"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

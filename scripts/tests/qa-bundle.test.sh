@@ -59,6 +59,34 @@ paths_out="$(bash "$QB" paths "$tmp/docs" "Feature/PROJ-123 Login" "Run 01" 2>/d
 assert_eq "paths reuses canonical bundle dir" "$bundle_dir" "$(printf '%s\n' "$paths_out" | sed -n 's/^BUNDLE-DIR: //p')"
 assert_eq "paths does not require pre-existing files" "$manifest_md" "$(printf '%s\n' "$paths_out" | sed -n 's/^MANIFEST-MD: //p')"
 
+# --- init creates the run-state ---
+pr="$tmp/proj7"; mkdir -p "$pr/.claude/docs"; git -C "$pr" init -q; git -C "$pr" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+get() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2]))' "$st" "$1"; }
+git -C "$pr" branch feature/SHOP-7-login; git -C "$pr" branch feature/SHOP-77-other
+st="$pr/.claude/qa-runs/shop-7.json"
+out="$(bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r2 2>&1)"
+assert_match "init prints the run-state" "^RUN-STATE: .*/proj7/.claude/qa-runs/shop-7.json$" "$out"
+assert_eq "it starts as planning, in the run's round" "planning R2" "$(get status) $(get currentRound)"
+assert_eq "the branch is the one carrying the key" "feature/SHOP-7-login" "$(get branch)"
+assert_eq "a fresh state is complete" "STATE-OK: active run-state is complete" "$(bash "$QB" state validate "$st")"
+bash "$QB" state set "$st" status=approved branch=feature/x gates.context=green >/dev/null
+bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r2 >/dev/null 2>&1
+assert_eq "re-init keeps the recorded state" "approved feature/x" "$(get status) $(get branch)"
+bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r3 >/dev/null 2>&1
+assert_eq "a new run of the task takes over, same branch" "shop-7-r3 planning R3 feature/x" "$(get runId) $(get status) $(get currentRound) $(get branch)"
+out="$(bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r2 2>&1)"
+assert_eq "an old bundle opened again doesn't take the state back" "shop-7-r3" "$(get runId)"
+assert_match "and says so" "^STATE-KEPT:" "$out"
+python3 -I - "$st" <<'PY'
+import json,sys; s=json.load(open(sys.argv[1])); s['roundStartedAt']=1; json.dump(s,open(sys.argv[1],'w'))
+PY
+bash "$QB" state set "$st" status=running >/dev/null; assert_eq "status alone keeps the round's clock" "1" "$(get roundStartedAt)"
+bash "$QB" state set "$st" currentRound=R4 >/dev/null; assert_eq "a new round restarts it" "yes" "$([ "$(get roundStartedAt)" -gt 1 ] && echo yes)"
+bash "$QB" state set "$st" bundleDir=/x >/dev/null 2>&1; assert_eq "paths can't be edited" "2" "$?"
+git -C "$pr" branch feature/SHOP-8-a; git -C "$pr" branch feature/SHOP-8-b; st="$pr/.claude/qa-runs/shop-8.json"
+bash "$QB" init "$pr/.claude/docs" SHOP-8 shop-8-r1 >/dev/null 2>&1; assert_eq "several candidate branches -> left empty" "" "$(get branch)"
+bash "$QB" init "$pr/.claude/docs" SHOP-8 shop-8-r1 feature/SHOP-8-b >/dev/null 2>&1; assert_eq "filled in when given later" "feature/SHOP-8-b" "$(get branch)"
+
 cat > "$tmp/state_good.json" <<JSON
 {
   "schemaVersion": 1,

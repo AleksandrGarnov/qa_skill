@@ -13,6 +13,8 @@ Loaded by [SKILL.md](../SKILL.md) for a fresh run, up to the step-7 freeze. The 
 > - [checklist-manifest-template.md](checklist-manifest-template.md) → when you build the manifest; [example-cycle.md](example-cycle.md) shows the filled shape.
 
 ### 1–2 run in the `qa-skill:qa-recon` agent
+**Bundle and run-state first — every run, light ones too.** Before reading anything else, `qa-bundle.sh init <test-docs-path> <task> <run-id> <branch>` (the recon agent does it in its first step; no recon agent → you do) creates the bundle **and** `.claude/qa-runs/<task>.json` with `status: planning`. The merge gate, the cost record and the end-of-run check all read that file; a real 16-item run that skipped it had none of the three.
+
 The reading — ticket, discussion, prior tests, diff, the code paths to the change, blast radius, learned checks, the project's own QA docs, the staging state — is the most expensive part of a run when the main session does it: every line read stays in the context of every later call (a real run reached 270k before the checklist). So spawn **`qa-skill:qa-recon`** (SKILL.md → Subagent economy) with: the task key/URL, the user's run request **verbatim** (it carries grants such as `prod-read`), the branch, the base if CLAUDE.md names it, the test-docs path, the plugin root and the staging target if known. On a re-test round it updates the previous round's brief rather than rebuilding it. It follows steps 1–2 below, creates the bundle and the task's worktree, writes the full brief to `<bundle>/recon.md` and replies with `BUNDLE-DIR` · `RUN-ID` · `HEAD` · `BASE` · `MODE` · `WORKTREE` and the condensed brief. `qa-research` (3) and `branch-review` (4) need only the branch — **spawn both in the same turn as the recon agent**, so the three run in parallel (SKILL.md → *Time budget*: a review waiting for the brief added 7–9 minutes to real runs). `branch-review`'s reviewers gather the diff, signals and history themselves, inside their agents — the main session never runs `git diff`/linters/history itself. Only the adversary (4.5) waits for the brief: its AC and staging facts.
 
 **Re-test round: review and attack the fix, not the whole branch again.** The branch was already reviewed and attacked in the earlier round(s); what's new is the fix. Give `branch-review` the fix diff (`git diff <last-tested-commit>..<head>`) plus the previous round's defect list (so it checks each fix actually closes its defect and looks for what the fix broke), and give the adversary the same fix diff and the defects it should try to re-open around it. A full-branch review/attack again only when there is no earlier review in the bundle or the fix diff is most of the branch — say which in one line. The checklist run itself stays complete: every scenario runs every round, that's where regression shows.
@@ -126,27 +128,13 @@ Show the user the **manifest** (journeys + items) + exit criteria (post-6.5) and
 
 **Approval waived in the run request.** If the user's run request says the checklist needs no approval (e.g. "чек-лист можно не согласовывать", "don't wait for checklist approval"), that sentence is the "ok": don't stop. Log `approval: waived by user — "<their words>"` in the journal, freeze the manifest once 6.5 passed, and go straight on. Show the frozen manifest in one short line (item count, journeys, exit criteria) so the user sees what was locked. The mandatory core stays as is. No such sentence in the request → wait, as above. On "ok" the manifest is **frozen** — it's the contract; the step-9 report must account for every item ID in it.
 
-On freeze, **create the canonical QA bundle + record the run-state** so the merge-gate hook can enforce the gates without depending on you remembering to run them:
+On freeze, record it in the run-state. The bundle and the run-state exist since step 1 (`qa-bundle.sh init` made both), so the merge-gate hook already guards the branch:
 ```bash
-bundle="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" init "<test-docs-path>" "<task-id-or-branch>" "<run-id>")"   # same task + RUN-ID the recon agent used — init is idempotent
-manifest_md="$(printf '%s\n' "$bundle" | sed -n 's/^MANIFEST-MD: //p')"
-manifest_json="$(printf '%s\n' "$bundle" | sed -n 's/^MANIFEST-JSON: //p')"
-report_md="$(printf '%s\n' "$bundle" | sed -n 's/^REPORT-MD: //p')"
-report_json="$(printf '%s\n' "$bundle" | sed -n 's/^REPORT-JSON: //p')"
-artifacts_json="$(printf '%s\n' "$bundle" | sed -n 's/^ARTIFACTS-JSON: //p')"
-surfaces_txt="$(printf '%s\n' "$bundle" | sed -n 's/^SURFACES: //p')"
-journal_md="$(printf '%s\n' "$bundle" | sed -n 's/^JOURNAL-MD: //p')"
-stand_json="$(printf '%s\n' "$bundle" | sed -n 's/^STAND-JSON: //p')"
-bundle_dir="$(printf '%s\n' "$bundle" | sed -n 's/^BUNDLE-DIR: //p')"
-# freeze the changed-surface set into the bundle so the Test-Gap gate re-checks it at merge
-"${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "$ARGUMENTS" > "$surfaces_txt"
-
 state="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state-path "${CLAUDE_PROJECT_DIR:-.}" "<task-id-or-branch>")"
-knowledge="<test-docs-path>/qa-knowledge.md"; [ -f "$knowledge" ] || knowledge=""   # declare the learned-risk gate only when the knowledge base exists
-mkdir -p "$(dirname "$state")"
-printf '{"schemaVersion":1,"runId":"%s","status":"approved","branch":"%s","bundleDir":"%s","manifest":"%s","manifestMd":"%s","manifestJson":"%s","report":"%s","reportMd":"%s","reportJson":"%s","artifactsIndexJson":"%s","surfaces":"%s","knowledge":"%s","journal":"%s","stand":"%s","currentRound":"R1","gates":{"context":"pending","coverage":"pending","report":"pending","evidence":"pending","gap":"pending","learned":"pending"}}\n' \
-  "<run-id>" "$ARGUMENTS" "$bundle_dir" "$manifest_md" "$manifest_md" "$manifest_json" "$report_md" "$report_md" "$report_json" "$artifacts_json" "$surfaces_txt" "$knowledge" "$journal_md" "$stand_json" \
-  > "$state"
+bundle="$("${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" init "<test-docs-path>" "<task-id-or-branch>" "<run-id>" "<branch>")"   # same task + RUN-ID as in step 1 — idempotent, prints every path
+# freeze the changed-surface set into the bundle so the Test-Gap gate re-checks it at merge
+"${CLAUDE_PLUGIN_ROOT}/scripts/changed-surfaces.sh" "<branch>" > "$(printf '%s\n' "$bundle" | sed -n 's/^SURFACES: //p')"
+"${CLAUDE_PLUGIN_ROOT}/scripts/qa-bundle.sh" state set "$state" status=approved branch="<branch>"
 ```
 Write the frozen manifest to **both** `manifest.md` and the adjacent `manifest.json` sidecar. The markdown stays the approval/report surface for humans; the JSON sidecar is the canonical machine-readable contract for automation. Keep the item IDs and journey refs identical across both. Every item in `manifest.json` names its `authRole` — the login it runs as (`customer`, `admin`, …), a list when it runs as several, or `none` for an anonymous or non-HTTP check. One name = one account: test users with different rights are different names (`admin-readonly`, `admin-payments`), never one shared `admin` — a dead login among them would go unseen. Step 8 proves each named login before the first item.
 

@@ -10,13 +10,14 @@
 # Usage:
 #   run-cost.sh record <run-state.json> [--once] [--ledger F] [--projects-root D] [--now ISO]   # append one row
 #       --once: no second row for a round whose report hasn't changed since its row — safe to repeat
+#   run-cost.sh owns <transcript> <bundle-dir>   # exit 0 when that session runs the bundle's task (run-finish.sh)
 #   run-cost.sh hook    # SubagentStop hook (hooks.json): event JSON on stdin; when the qa-reporter agent
 #                       # finishes with a verdict, records the round and shows the COST line. Always exits 0.
 #   run-cost.sh list [--ledger F]                                                      # print the ledger (or NONE)
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: run-cost.sh record <run-state.json> [...] | hook | list [--ledger F]" >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: run-cost.sh record <run-state.json> [...] | hook | owns <transcript> <bundle> | list [--ledger F]" >&2; exit 2; }
 shift
 [ "$cmd" = "hook" ] && { QA_HOOK_EVENT="$(cat)"; export QA_HOOK_EVENT; }   # the heredoc below takes stdin
 
@@ -134,21 +135,20 @@ def last_until(ledger, task):
             last = parse_ts(cells[8])
     return last
 
-def recorded(ledger, task, run, report):
-    """The task's last row if it is this round's and was written after the report's last change."""
+def report_file(bundle):
+    return next((p for p in (os.path.join(bundle, n) for n in ("report.json", "report.md")) if os.path.isfile(p)), "")
+
+def recorded(ledger, task, report):
+    """The task's last row if the report hasn't changed since it was written."""
     last = None
     if os.path.exists(ledger):
         for row in open(ledger, encoding="utf-8"):
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             if len(cells) >= 9 and cells[1] == task:
                 last = cells
-    if not last or last[2] != run or not re.match(r"\d{4}-\d\d-\d\dT", last[8]):
+    if not last or not re.match(r"\d{4}-\d\d-\d\dT", last[8]) or not report:
         return None
-    try:
-        changed = int(os.stat(report).st_mtime)
-    except OSError:
-        return None
-    return last if parse_ts(last[8]).timestamp() >= changed else None
+    return last if parse_ts(last[8]).timestamp() >= int(os.stat(report).st_mtime) else None
 
 def own_session(text, task_dir, task):
     """A session counts for the task if its test-iteration invocation names the task, or — when it was
@@ -225,14 +225,19 @@ def record(o, pos):
         # report.json may carry the verdict as an object ({value, label, reason, …}) — keep one short label
         verdict = (v.get("label") or v.get("value") or "—") if isinstance(v, dict) else str(v)
         verdict = verdict.replace("|", "/").strip()
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError):   # no JSON sidecar: the verdict line of the markdown report
+        try:
+            m = re.search(r"\*\*(?:Verdict|Вердикт):?\*\*:?\s*(.+)", open(os.path.join(bundle, "report.md"), encoding="utf-8").read())
+            word = m and re.search(r"NO-GO|GO with deferrals|GO", m.group(1))
+            verdict = word.group(0) if word else "—"
+        except OSError:
+            pass
     ledger = o["ledger"]
     until = parse_ts(o["now"]) if "now" in o else dt.datetime.now(dt.timezone.utc)
     if o.get("once"):
-        row = recorded(ledger, task, run, os.path.join(bundle, "report.json"))
+        row = recorded(ledger, task, report_file(bundle))
         if row:
-            print(f"COST: {task} {run} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded) -> {ledger}")
+            print(f"COST: {task} {row[2]} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded) -> {ledger}")
             return
     since = last_until(ledger, task)
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
@@ -320,6 +325,11 @@ o, pos = opts(args)
 o.setdefault("ledger", os.environ.get("QA_COST_LEDGER") or os.path.expanduser("~/.qa-skill/cost-ledger.md"))
 if cmd == "record":
     record(o, pos)
+elif cmd == "owns":
+    text = open(pos[0], encoding="utf-8", errors="replace").read()
+    task_dir = os.path.dirname(pos[1].rstrip("/"))
+    ran = "test-iteration</command-name>" in text or re.search(r'"skill": ?"(?:qa-skill:)?test-iteration"', text)
+    sys.exit(0 if ran and own_session(text, task_dir, os.path.basename(task_dir))[0] else 1)
 elif cmd == "hook":
     try:
         hook(o)

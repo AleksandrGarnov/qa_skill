@@ -45,8 +45,12 @@ set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# --check <run-state>: run one run's gates outside a hook (run-finish.sh), whatever the branch. Same exits.
+check=""
+if [ "${1:-}" = "--check" ]; then check="${2:?usage: finalize-gate.sh --check <run-state>}"; fi
+
 # --- read the PreToolUse event ---
-input="$(cat 2>/dev/null || true)"
+input="$([ -n "$check" ] || cat 2>/dev/null || true)"
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
 cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 
@@ -55,7 +59,7 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 # `gh pr merge`. Anything else: allow.
 git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]]|$)'
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
-grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
+[ -n "$check" ] || grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 
 # --- locate the QA run-states ---
 # One run-state per task: $proj/.claude/qa-runs/<task>.json, so several QA runs (one per session) can
@@ -64,7 +68,9 @@ grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 # isn't green blocks.
 proj="${CLAUDE_PROJECT_DIR:-${cwd:-$PWD}}"
 states=()
-if [ -n "${QA_RUN_STATE:-}" ]; then
+if [ -n "$check" ]; then
+  states+=("$check")
+elif [ -n "${QA_RUN_STATE:-}" ]; then
   [ -f "$QA_RUN_STATE" ] && states+=("$QA_RUN_STATE")
 else
   [ -f "$proj/.claude/qa-run.json" ] && states+=("$proj/.claude/qa-run.json")
@@ -104,12 +110,16 @@ check_state() {
   else
     cur_branch="$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   fi
-  if [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
+  # A run still planning whose branch isn't known yet can't say which push is its own — don't block everyone's.
+  if [ -z "$check" ] && [ -z "$state_branch" ] && [ "$(jq -r '.status // empty' "$state" 2>/dev/null)" = "planning" ]; then
+    exit 0
+  fi
+  if [ -z "$check" ] && [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
      && ! grep -qF "$state_branch" <<< "$cmd"; then
     exit 0   # operating on a different branch than this QA run — not our concern
   fi
 
-  block() { echo "⛔ MERGE BLOCKED by QA gate: $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
+  block() { echo "⛔ $([ -n "$check" ] && echo "QA GATES RED" || echo "MERGE BLOCKED by QA gate"): $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
 
   [ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"
   [ -n "$report" ] && [ -f "$report" ] || block "QA run on branch '${state_branch:-?}' has no test report yet (you are on '${cur_branch:-?}') — finish it, or clear $state if that run was abandoned"
