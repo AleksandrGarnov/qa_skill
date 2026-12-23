@@ -24,19 +24,19 @@ TXT
 
 out="$($BR --surfaces "$tmp/surfaces.txt" --root "$root" 2>/dev/null)"
 
-printf '%s\n' "$out" | grep -q 'app/Cart.php' && ok "finds caller Cart.php" || bad "Cart caller" "$out"
-printf '%s\n' "$out" | grep -q 'app/Order.php' && ok "finds caller Order.php" || bad "Order caller" "$out"
-printf '%s\n' "$out" | grep -Eq 'amountFloat.*WalletTest' && bad "test caller excluded" "$out" || ok "test file excluded from callers"
+grep -q 'app/Cart.php' <<< "$out" && ok "finds caller Cart.php" || bad "Cart caller" "$out"
+grep -q 'app/Order.php' <<< "$out" && ok "finds caller Order.php" || bad "Order caller" "$out"
+grep -Eq 'amountFloat.*WalletTest' <<< "$out" && bad "test caller excluded" "$out" || ok "test file excluded from callers"
 amline="$(printf '%s\n' "$out" | grep '^amountFloat')"; amcallers="${amline#*<-}"
-printf '%s' "$amcallers" | grep -q 'Wallet' && bad "defining file excluded" "callers=[$amcallers]" || ok "defining file not listed as its own caller"
-printf '%s\n' "$out" | grep -q 'orphanedHelper.*no external callers' && ok "symbol with no callers reported" || bad "orphan symbol" "$out"
+grep -q 'Wallet' <<< "$amcallers" && bad "defining file excluded" "callers=[$amcallers]" || ok "defining file not listed as its own caller"
+grep -q 'orphanedHelper.*no external callers' <<< "$out" && ok "symbol with no callers reported" || bad "orphan symbol" "$out"
 # bare file surface (Config.php, no ::) is skipped — no symbol to trace
-printf '%s\n' "$out" | grep -q 'Config.php' && bad "bare file skipped" "$out" || ok "bare file surface skipped (no symbol)"
+grep -q 'Config.php' <<< "$out" && bad "bare file skipped" "$out" || ok "bare file surface skipped (no symbol)"
 
 # All-bare surfaces -> explicit 'no named symbols' note
 printf 'app/A.php\napp/B.php\n' > "$tmp/bare.txt"
 out2="$($BR --surfaces "$tmp/bare.txt" --root "$root" 2>/dev/null)"
-printf '%s\n' "$out2" | grep -q 'no named symbols' && ok "all-bare surfaces -> explicit note" || bad "bare note" "$out2"
+grep -q 'no named symbols' <<< "$out2" && ok "all-bare surfaces -> explicit note" || bad "bare note" "$out2"
 
 # Bad usage -> exit 2
 "$BR" --surfaces "$tmp/nope.txt" >/dev/null 2>&1; [ "$?" = "2" ] && ok "missing surfaces file -> exit 2" || bad "usage" "expected 2"

@@ -7,7 +7,7 @@ TS="$SCRIPT_DIR/test-smells.sh"
 pass=0; fail=0
 ok()   { echo "ok   - $1"; pass=$((pass+1)); }
 bad()  { echo "FAIL - $1"; echo "       $2"; fail=$((fail+1)); }
-hit()  { printf '%s\n' "$1" | grep -qF "$2"; }
+hit()  { grep -qF "$2" <<< "$1"; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/src" "$tmp/tests"

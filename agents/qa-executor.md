@@ -25,7 +25,7 @@ Reply (≤ ~6 KB, nothing else), one block per item:
 ```
 <item id> | <pass|fail|blocked(unreachable|spec-question|not-run)|flaky|N/A>
   how run: <verbatim command/steps>
-  observed: <proving lines> | evidence: <observed-data|api-response|log|…> | http: <status code(s), for api-response> | artifact: <id>
+  observed: <proving lines> | evidence: <observed-data|api-response|log|…> | http: <status code(s), for api-response; per login when there are several> | artifact: <id>
   control/read-back: <quote, when the item needs one>
 STAND: <what you created> → <removed|reverted|kept: reason>
 BUDGET: <turns used> [budget exhausted: …]

@@ -87,7 +87,7 @@ while IFS= read -r s; do
     done <<< "$covtoks"
   else
     # N/A path — require a reason (a real N/A explanation, not a bare 'N/A')
-    if printf '%s %s' "$cov" "$note" | grep -qiE "$na_re"; then
+    if grep -qiE "$na_re" <<< "$cov $note"; then
       reason="$(printf '%s %s' "$cov" "$note" | sed -E 's/(n\/?a|not applicable)//ig; s/[[:space:]]+/ /g; s/^ //; s/ $//')"
       [ -n "$reason" ] || fail "changed surface '$s' marked N/A without a reason — state why it needs no test (pure refactor/rename/config/dead code/generated)"
     else

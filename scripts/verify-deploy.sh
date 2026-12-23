@@ -51,7 +51,7 @@ finish() {
 }
 
 if [ "$url" = "-" ]; then
-  printf '%s' "$build" | grep -qiF -- "$short" && build="$short"
+  grep -qiF -- "$short" <<< "$build" && build="$short"
   if [ "$phase" = "end" ] && [ -n "$bundle" ]; then
     started="$(python3 -I - "$bundle/gates/stand.json" "$service" "$round" <<'PY'
 import json, sys
@@ -78,7 +78,7 @@ body="$(curl -fsS --max-time 15 "$url")" || {
   finish unreachable "" 1
 }
 
-if printf '%s' "$body" | grep -qiF -- "$short"; then
+if grep -qiF -- "$short" <<< "$body"; then
   echo "DEPLOY-CHECK: OK (commit $short is live at $url)"
   finish ok "$short" 0
 fi

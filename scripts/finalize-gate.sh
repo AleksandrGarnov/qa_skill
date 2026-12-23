@@ -55,7 +55,7 @@ cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 # `gh pr merge`. Anything else: allow.
 git_push_merge='(^|[^[:alnum:]])git([[:space:]]+--?[A-Za-z][^[:space:]]*([[:space:]]+[^-][^[:space:]]*)?)*[[:space:]]+(push|merge)([^[:alnum:]]|$)'
 gh_pr_merge='(^|[^[:alnum:]])gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]]|$)'
-printf '%s' "$cmd" | grep -qE "$git_push_merge|$gh_pr_merge" || exit 0
+grep -qE "$git_push_merge|$gh_pr_merge" <<< "$cmd" || exit 0
 
 # --- locate the QA run-states ---
 # One run-state per task: $proj/.claude/qa-runs/<task>.json, so several QA runs (one per session) can
@@ -98,14 +98,14 @@ check_state() {
   case "$cmd" in
     *" -C "*) repo_dir="$(printf '%s' "$cmd" | sed -E 's/.*[[:space:]]-C[[:space:]]+([^[:space:]]+).*/\1/')";;
   esac
-  if printf '%s' "$cmd" | grep -qE "$gh_pr_merge"; then
+  if grep -qE "$gh_pr_merge" <<< "$cmd"; then
     pr_num="$(printf '%s' "$cmd" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+#?([0-9]+).*/\1/')"
     cur_branch="$( (cd "$repo_dir" 2>/dev/null && gh pr view "$pr_num" --json headRefName -q .headRefName) 2>/dev/null || true)"
   else
     cur_branch="$(git -C "$repo_dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   fi
   if [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
-     && ! printf '%s' "$cmd" | grep -qF "$state_branch"; then
+     && ! grep -qF "$state_branch" <<< "$cmd"; then
     exit 0   # operating on a different branch than this QA run — not our concern
   fi
 

@@ -321,6 +321,11 @@ assert_eq "git -C <dir> push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -C $re
 assert_eq "git -c k=v push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -c user.name=x push origin feature/A" "$stA" "$repoA")"
 assert_eq "git --no-pager push is detected -> BLOCK (2)" "2" "$(rc_cwd "git --no-pager push origin feature/A" "$stA" "$repoA")"
 
+# a push on the first line of a long multi-line command (grep -q used to close the pipe early -> let through)
+long="git push origin feature/A$(printf '\\necho step %s' $(seq 1 3000))"
+leaked=0; for _ in 1 2 3 4; do [ "$(rc_cwd "$long" "$stA" "$repoA")" = 2 ] || leaked=$((leaked+1)); done
+assert_eq "push inside a long multi-line command is always blocked" "0" "$leaked"
+
 # anti-false-positive: 'merge' as a word inside a non-merge command must NOT engage the gate
 assert_eq "git commit -m 'merge main' -> allow (0, not a merge subcommand)" "0" "$(rc_cwd "git commit -m 'merge main'" "$stA" "$repoA")"
 assert_eq "git status -> allow (0)" "0" "$(rc_cwd "git status" "$stA" "$repoA")"

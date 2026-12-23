@@ -89,11 +89,11 @@ awk '
 # Does the ## Items table declare an "Expected source" (oracle) column at all?
 items_header="$(awk '/^## Items/{f=1;next} f&&/^\|/{print;exit}' "$man")"
 has_srccol=0
-printf '%s' "$items_header" | grep -qiE 'expected source|[^a-z]source[^a-z]|source *\|' && has_srccol=1
+grep -qiE 'expected source|[^a-z]source[^a-z]|source *\|' <<< "$items_header" && has_srccol=1
 
 # Does the ## Items table declare a "Technique" (test-design technique) column at all?
 has_techcol=0
-printf '%s' "$items_header" | grep -qiE 'technique' && has_techcol=1
+grep -qiE 'technique' <<< "$items_header" && has_techcol=1
 
 cut -f1 "$tmp/items" | sort -u > "$tmp/approved"
 napproved=$(grep -c . "$tmp/approved" 2>/dev/null || true)
@@ -132,13 +132,13 @@ while IFS=$'\t' read -r id jr src tech; do
   if [ "$has_srccol" -eq 1 ]; then
     case "$src" in
       ""|"<"*">") fail "manifest item $id has no Expected source — derive the expected value independently of the implementation (spec/hand-calc/invariant/reference/historical), or state a metamorphic rule (references/test-oracle.md)";;
-      *) printf '%s' "$src" | grep -qiE "$impl_oracle" && fail "manifest item $id names the implementation as its own oracle ('$src') — a green check would only prove the code agrees with itself; derive expected from an independent source. (This tripwire catches only blatant phrasings; the step-6.5 review checks true independence.)";;
+      *) grep -qiE "$impl_oracle" <<< "$src" && fail "manifest item $id names the implementation as its own oracle ('$src') — a green check would only prove the code agrees with itself; derive expected from an independent source. (This tripwire catches only blatant phrasings; the step-6.5 review checks true independence.)";;
     esac
   fi
   if [ "$has_techcol" -eq 1 ]; then
     case "$tech" in
       ""|"<"*">") fail "manifest item $id has no Technique — name the test-design technique that produced its values/combinations/sequences (equivalence/boundary/decision-table/state-transition/use-case/pairwise/error-guessing/classification-tree/exploratory, or 'n/a — <reason>' for a trivial single-value check). See references/test-design-techniques.md";;
-      *) printf '%s' "$tech" | grep -qiE "$tech_vocab" || fail "manifest item $id names an unrecognized Technique ('$tech') — use one of equivalence/boundary/decision-table/state-transition/use-case/pairwise/error-guessing/classification-tree/exploratory, or 'n/a — <reason>' (a bare 'manual'/'tested it'/'-' is not a technique). See references/test-design-techniques.md";;
+      *) grep -qiE "$tech_vocab" <<< "$tech" || fail "manifest item $id names an unrecognized Technique ('$tech') — use one of equivalence/boundary/decision-table/state-transition/use-case/pairwise/error-guessing/classification-tree/exploratory, or 'n/a — <reason>' (a bare 'manual'/'tested it'/'-' is not a technique). See references/test-design-techniques.md";;
     esac
   fi
 done < "$tmp/items"

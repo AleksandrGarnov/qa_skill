@@ -11,7 +11,7 @@ Loaded by [SKILL.md](../SKILL.md) when the journal says the manifest is frozen. 
 # no version endpoint: read any id that changes with a deploy (git HEAD on the host, image id, asset hash)
 "${CLAUDE_PLUGIN_ROOT}/scripts/verify-deploy.sh" - <commit> --build "<id>" --how "<where you read it>" --bundle "$bundle_dir" --phase start --round R1
 ```
-(one call per deployed service, `--service <name>`); test data/accounts/flags ready; and **every login the items use is proven** — one call per `authRole` in the manifest, before any item or batch:
+(one call per deployed service, `--service <name>`); test data/accounts/flags ready; and **every login the items use is proven** — one call per `authRole` name in the manifest, after the test users are created and **before any item or batch**. The gate compares times: evidence captured before its build or login check doesn't count and has to be re-run:
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/auth-probe.sh" "$bundle_dir" --role customer --round R1 --url <protected read-only url> --header-env QA_CUSTOMER_AUTH   # must print AUTH-OK
 ```
@@ -26,7 +26,7 @@ It calls the endpoint without credentials (must be refused) and with them (must 
 - **evidence type** — `observed-data`/`api-response`/`log`/`code-read`/`unit:mocked`/`unit:integration`/`mock-ui` (a UI state reached by stubbing the response — proves the screen renders that state, never the behaviour or the backend contract);
 - **bucket** — pass / fail / blocked / flaky / N/A (reason) / not executed.
 
-Structured sidecar requirement (`report.json`): each result row must carry at least `itemId`, `result`, `evidenceType`, `round`, and either a non-empty `rawQuote` or an `artifactRef` into the bundle. An `api-response` row also carries `httpStatus` — the code its request returned (a list when the item made several). A `blocked` row also carries `blockedReason`; a passing row for an `absence` item also carries `controlQuote` or `controlArtifactRef`; a passing row for a `setup` item also carries `setupReadBack` or `setupReadBackRef`. This is what the structured evidence gate validates.
+Structured sidecar requirement (`report.json`): each result row must carry at least `itemId`, `result`, `evidenceType`, `round`, and either a non-empty `rawQuote` or an `artifactRef` into the bundle. An `api-response` row also carries `httpStatus` — the code its request returned (a list when the item made several; `{"<authRole>": code or list}` when the item ran as several logins). A `blocked` row also carries `blockedReason`; a passing row for an `absence` item also carries `controlQuote` or `controlArtifactRef`; a passing row for a `setup` item also carries `setupReadBack` or `setupReadBackRef`. This is what the structured evidence gate validates.
 
 Rules:
 - Empty "how run" = `blocked`/`not executed`, never pass. A "how run" that doesn't match the prescribed action is a **proxy** — the item is not covered.

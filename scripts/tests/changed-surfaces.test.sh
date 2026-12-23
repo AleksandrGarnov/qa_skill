@@ -7,7 +7,7 @@ CS="$SCRIPT_DIR/changed-surfaces.sh"
 pass=0; fail=0
 ok()   { echo "ok   - $1"; pass=$((pass+1)); }
 bad()  { echo "FAIL - $1"; echo "       $2"; fail=$((fail+1)); }
-has()  { printf '%s\n' "$1" | grep -qxF "$2"; }
+has()  { grep -qxF "$2" <<< "$1"; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
@@ -49,9 +49,9 @@ n="$(printf '%s\n' "$out" | grep -c .)"
 has "$out" 'app/Services/Wallet.php::public function amountFloat()' && ok "symbol surface (named hunk context)" || bad "symbol surface" "$out"
 has "$out" 'app/Services/Wallet.php' && ok "bare file surface (context-less hunk)" || bad "bare surface" "$out"
 has "$out" 'app/Nova/DepositResource.php::public function fields(Request $request)' && ok "second file symbol surface" || bad "nova surface" "$out"
-printf '%s\n' "$out" | grep -q 'readme.md' && bad "docs excluded" "$out" || ok "docs (.md) filtered out"
-printf '%s\n' "$out" | grep -q 'WalletTest.php' && bad "tests excluded" "$out" || ok "test file filtered out"
-printf '%s\n' "$out" | grep -q 'package-lock.json' && bad "lockfile excluded" "$out" || ok "lockfile filtered out"
+grep -q 'readme.md' <<< "$out" && bad "docs excluded" "$out" || ok "docs (.md) filtered out"
+grep -q 'WalletTest.php' <<< "$out" && bad "tests excluded" "$out" || ok "test file filtered out"
+grep -q 'package-lock.json' <<< "$out" && bad "lockfile excluded" "$out" || ok "lockfile filtered out"
 
 # A diff that changes ONLY noise -> empty surface list (nothing behaviour to test)
 cat > "$tmp/noise.diff" <<'DIFF'
@@ -73,7 +73,7 @@ diff --git a/database/migrations/2026_10_22_000000_add_status_to_orders.php b/da
 +        $table->string('status')->default('new');
 DIFF
 out3="$($CS --diff "$tmp/mig.diff")"
-printf '%s\n' "$out3" | grep -q 'add_status_to_orders.php' && ok "migration file is a surface (not noise)" || bad "migration surface" "[$out3]"
+grep -q 'add_status_to_orders.php' <<< "$out3" && ok "migration file is a surface (not noise)" || bad "migration surface" "[$out3]"
 has "$out3" '@runtime::cold-start' && ok "migration change -> @runtime::cold-start surface" || bad "cold-start on migration" "[$out3]"
 
 for f in Dockerfile docker-compose.yml composer.json composer.lock package-lock.json config/queue.php \

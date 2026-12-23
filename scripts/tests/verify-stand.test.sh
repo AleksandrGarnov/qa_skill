@@ -25,7 +25,7 @@ for n in ('stand', 'manifest', 'report', 'artifacts', 'state'):
     json.dump(globals()[n], open(f'{d}/{n}.json', 'w'))
 PY
   local out rc; out="$(bash "$S" "$tmp/state.json" 2>&1)"; rc=$?
-  if [ "$rc" = "$2" ] && printf '%s' "$out" | grep -qF -- "${4:-}"; then echo "ok   - $1"; pass=$((pass+1))
+  if [ "$rc" = "$2" ] && grep -qF -- "${4:-}" <<< "$out"; then echo "ok   - $1"; pass=$((pass+1))
   else echo "FAIL - $1 (rc $rc, expected $2)"; echo "$out"; fail=$((fail+1)); fi
 }
 D="stand['deploy']"
@@ -58,8 +58,20 @@ check "every pass is 4xx -> dead login suspected" 1 "report['results'][0]['httpS
 check "all 4xx + login alive at the end -> OK" 0 "report['results'][0]['httpStatus']=403; stand['auth'].append(auth(31,phase='end'))"
 check "end probe older than the last evidence" 1 "report['results'][0]['httpStatus']=403; stand['auth'].append(auth(3,phase='end'))" "every passing API answer"
 check "one role all 4xx is caught next to a healthy one" 1 "manifest['items'][1]['authRole']='admin'; stand['auth'].append(auth(1,'admin'))" "role admin"
-check "api-response pass without httpStatus" 1 "del report['results'][0]['httpStatus']" "without httpStatus: 1"
+check "api-response pass without httpStatus" 1 "del report['results'][0]['httpStatus']" "without httpStatus for this login: 1"
 check "non-API evidence needs no httpStatus" 0 "report['results'][1]={'itemId':'2','result':'pass','evidenceType':'observed-data','round':'R1'}"
+check "start probe made after the evidence" 1 "stand['auth']=[auth(20)]" "role customer: evidence captured before the login was proven — re-run after the probe: 1, 2"
+check "items re-run after a late probe -> OK" 0 "stand['auth']=[auth(20)]; artifacts['artifacts']=[art('a1',21),art('a2',22)]"
+check "setup captured before the probe is fine" 0 "artifacts['artifacts'].append(art('setup',0))"
+check "later re-login doesn't void earlier evidence" 0 "stand['auth'].append(auth(20))"
+check "a failed first probe doesn't count as proof" 1 "stand['auth']=[auth(1,status='fail'),auth(20)]" "before the login was proven"
+check "start build check made after the evidence" 1 "$D[0]=dep('start',20)" "before the first OK start check"
+TWO="manifest['items'][0]['authRole']=['customer','viewer']; stand['auth'].append(auth(1,'viewer'));"
+check "item with two logins, codes per login" 0 "$TWO report['results'][0]['httpStatus']={'customer':200,'viewer':[200,403]}"
+check "item with two logins, flat codes" 1 "$TWO" "role viewer: api-response pass without httpStatus for this login: 1"
+check "dead login next to a healthy one in one item" 1 "$TWO report['results'][0]['httpStatus']={'customer':200,'viewer':[401,401]}" "role viewer: every passing API answer is 4xx"
+check "second login of an item never probed" 1 "manifest['items'][0]['authRole']=['customer','viewer']; report['results'][0]['httpStatus']={'customer':200,'viewer':200}" "role viewer: no OK login probe"
+check "empty authRole list" 1 "manifest['items'][0]['authRole']=[]" "item 1: no authRole"
 # files
 check "declared stand.json missing" 1 "state['stand']=d+'/nope.json'" "stand.json"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

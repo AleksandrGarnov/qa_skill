@@ -12,7 +12,7 @@ assert_eq() {
 }
 assert_match() {
   local desc="$1" pattern="$2" actual="$3"
-  if printf '%s' "$actual" | grep -Eq -- "$pattern"; then echo "ok   - $desc"; pass=$((pass+1))
+  if grep -Eq -- "$pattern" <<< "$actual"; then echo "ok   - $desc"; pass=$((pass+1))
   else echo "FAIL - $desc"; echo "       pattern:  [$pattern]"; echo "       actual:   [$actual]"; fail=$((fail+1)); fi
 }
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -32,7 +32,7 @@ assert_eq "artifact registered in artifacts.json" "api-R1-1 api 0" \
 out="$("$CAP" "$b" log-1 --kind logs --grep '^(7|77)$' -- seq 1 100)"
 assert_match "grep prints the match count" "MATCHES: 2" "$out"
 assert_match "grep prints numbered matching lines" "^77:77$" "$out"
-if printf '%s' "$out" | grep -qx '5'; then echo "FAIL - grep hides non-matching lines"; fail=$((fail+1)); else echo "ok   - grep hides non-matching lines"; pass=$((pass+1)); fi
+if grep -qx '5' <<< "$out"; then echo "FAIL - grep hides non-matching lines"; fail=$((fail+1)); else echo "ok   - grep hides non-matching lines"; pass=$((pass+1)); fi
 
 # one huge line (minified JSON) is clipped to --width
 out="$("$CAP" "$b" body-1 --kind api --width 20 -- python3 -I -c 'print("{\"a\":\"" + "x"*5000 + "\"}")')"

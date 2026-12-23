@@ -55,7 +55,7 @@ case "$cmd" in
     [ -n "$src" ] || src="-"
     [ -f "$file" ] || header > "$file"
     n=$(( $(datarows) + 1 ))
-    if head -20 "$file" | grep -qi 'code paths'; then
+    if grep -qi 'code paths' <<< "$(head -20 "$file")"; then
       printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$n" "$comp" "$risk" "$req" "$freq" "$src" "$paths" >> "$file"
     else
       printf '| %s | %s | %s | %s | %s | %s |\n' "$n" "$comp" "$risk" "$req" "$freq" "$src" >> "$file"

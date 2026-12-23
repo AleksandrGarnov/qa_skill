@@ -7,7 +7,7 @@ QH="$SCRIPT_DIR/qa-harvest.sh"
 pass=0; fail=0
 ok()  { echo "ok   - $1"; pass=$((pass+1)); }
 bad() { echo "FAIL - $1"; echo "       $2"; fail=$((fail+1)); }
-has() { printf '%s\n' "$1" | grep -qE "$2"; }
+has() { grep -qE "$2" <<< "$1"; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 docs="$tmp/docs"; mkdir -p "$docs"
