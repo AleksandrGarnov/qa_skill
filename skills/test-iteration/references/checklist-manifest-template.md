@@ -101,7 +101,7 @@
 | <#…> | <new user/role> | <flag=state> | <created via real entry point> | <…> | <GET /bonus/{id} / admin card / profile page> | <API delete / rollback / snapshot reset / retire> |
 
 ## Exit criteria (go/no-go thresholds — locked BEFORE testing)
-> Define the verdict in advance, measured against fixed thresholds rather than judged after the fact. Approved together with the items. Any unmet criterion → NO-GO.
+> Define the verdict in advance, measured against fixed thresholds rather than judged after the fact. After the freeze a line here, or a critical item, changes only by the user's word: `changed after freeze: <item id | exit criteria> — user: "<their words>"`. Approved together with the items. Any unmet criterion → NO-GO.
 
 **Mandatory core — locked (neither QA nor the user may weaken or remove these):**
 - [ ] 0 open blocker/major bugs **of this PR** (introduced by it, or what the ticket asks to fix)
