@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.4] - 2026-12-23
+
+### Fixed
+- **The run's cost was easy to miss.** In a real run it was shown once, near the end of a long message, and was
+  absent when the verdict later changed. It now goes on the second line, right under the verdict, in every
+  message that announces one.
+- When the report changes after the verdict, `run-cost.sh` shows the round's total (run + follow-up) next to the
+  new row.
+
 ## [2.78.3] - 2026-12-23
 
 ### Fixed
