@@ -16,6 +16,7 @@ Rules:
 - `pass` only when the observation equals the item's expected (or its invariant held). For an `absence` item, run the control probe; for a `setup` item, read back what you created.
 - Fresh data per scenario; tear it down after, or say why it stays.
 - **A login that stops working is not a result.** A 401/403 where the item expects success, or a login page → stop that role's items and re-check the login; items that expect a refusal don't count until a request the role is allowed to make succeeds again.
+- **Send requests one at a time** unless the item itself tests concurrency — other people may be using the stand. A 502/503/504 or a worker-pool error → pause, retry once alone, and add `stand-busy: <time, what you saw>` to your reply.
 - Long outputs go through `capture.sh <bundle-dir> <id> --kind … --grep … -- <cmd>`. In the browser, extract the element you need; screenshot only a visual check.
 - A turn is one reply: put independent calls (several reads, a request and its read-back) in the same reply.
 - **Write as you go:** append each item's record to `<bundle-dir>/artifacts/notes/batch-<name>.md` the moment it's done.

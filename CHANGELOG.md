@@ -13,6 +13,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The stand gate accepted checks made after the fact.** A real run started its items without the login
   check; the gate would have been satisfied by a probe recorded at the end. Build and login checks must now
   precede the evidence they vouch for; items captured earlier are re-run.
+- **The run's cost went missing** when the session forgot the last step. A `SubagentStop` hook now records it
+  as soon as the reporter finishes with a verdict; `record --once` never adds a second row for the same report.
+- **Wrong cost and duration.** Claude Opus 5.6 and Sonnet 5.6 were priced as Opus 5 and Sonnet 5, Opus 4.x and
+  others weren't priced; models now match by exact name. A round's duration no longer includes the time since
+  the previous round's verdict.
+- **Runs could starve a shared stand.** At most 2 batches at once on a stand other people use (4 on your own),
+  one at a time after the first 502/503/504.
 - **A dead login could hide among users sharing one role name.** One `authRole` name now means one account;
   an item that runs as several logins lists them, and its `httpStatus` is given per login.
 

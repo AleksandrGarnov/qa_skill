@@ -95,6 +95,61 @@ echo '{"verdict":{"value":"GO with deferrals","label":"GO WITH DEFERRALS","reaso
 "$RC" record "$st2" --ledger "$tmp/l3.md" --projects-root "$root" --now 2026-01-05T12:00:00Z >/dev/null
 assert_contains "verdict object -> label only" "| GO WITH DEFERRALS |" "$(grep 'pay-7' "$tmp/l3.md")"
 
+# --- duration starts at the round's own call; talk after the previous verdict is priced, not timed ---
+line o3 2026-01-05T13:00:00Z claude-opus-5-5 1000000 0 0 >> "$pd2/r2.jsonl"                                  # chat after R2's row
+b3="$proj2/.claude/test-docs/runs/pay-7/pay-7-r3"; mkdir -p "$b3"; echo '{"verdict":"GO"}' > "$b3/report.json"
+st3="$tmp/st3.json"; printf '{"runId":"pay-7-r3","currentRound":"R3","bundleDir":"%s"}\n' "$b3" > "$st3"
+{ inv 2026-01-06T09:00:00Z; line o4 2026-01-06T09:01:00Z claude-opus-5-5 1000000 0 0; } > "$pd2/r3.jsonl"
+out="$("$RC" record "$st3" --ledger "$tmp/l3.md" --projects-root "$root" --now 2026-01-06T09:40:00Z)"
+assert_contains "next round's duration ignores the night between" "· 40m ·" "$out"
+assert_contains "the chat in between is still paid for" '≈ $8.00' "$out"
+
+# --- --once: no second row until the report changes ---
+touch -t 202601060930 "$b3/report.json"
+out="$(TZ=UTC "$RC" record "$st3" --once --ledger "$tmp/l3.md" --projects-root "$root" --now 2026-01-06T11:00:00Z)"
+assert_contains "--once repeats the recorded row" "(already recorded)" "$out"
+assert_eq "--once adds no row" "1" "$(grep -c 'pay-7-r3' "$tmp/l3.md")"
+line o5 2026-01-06T10:00:00Z claude-opus-5-5 1000000 0 0 >> "$pd2/r3.jsonl"; touch "$b3/report.json"
+"$RC" record "$st3" --once --ledger "$tmp/l3.md" --projects-root "$root" --now 2026-01-06T11:00:00Z >/dev/null
+assert_eq "--once records again after the report changed" "2" "$(grep -c 'pay-7-r3' "$tmp/l3.md")"
+
+# --- prices: exact model names, dated ids, long-prompt tier ---
+price() {   # <model> <input> <cache_read> <output>
+  local d="$tmp/pp/$RANDOM$RANDOM"; local b="$d/p/.claude/test-docs/runs/pay-9/r1"; mkdir -p "$b" "$d/root/x"
+  printf '{"runId":"r1","currentRound":"R1","bundleDir":"%s"}\n' "$b" > "$d/s.json"
+  { printf '{"type":"user","timestamp":"2026-01-01T09:00:00Z","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>PAY-9</command-args>"}}\n'; line p1 2026-01-01T10:00:00Z "$@"; } > "$d/root/x/s.jsonl"
+  "$RC" record "$d/s.json" --ledger "$d/l.md" --projects-root "$d/root" --now 2026-01-01T12:00:00Z | sed -E 's/.*≈ (\$[^ ]+) .*/\1/'
+}
+assert_eq "opus 5.6 isn't priced as opus 5" '$4.20' "$(price claude-opus-5-6 1000000 1000000 0)"
+assert_eq "opus 4.8 is priced" '$5.50' "$(price claude-opus-4-8 1000000 1000000 0)"
+assert_eq "sonnet 5.6 cache read" '$2.10' "$(price claude-sonnet-5-6 1000000 1000000 0)"
+assert_eq "dated id" '$1.00' "$(price claude-haiku-4-5-20251001 1000000 0 0)"
+assert_eq "haiku 5.5, long prompt" '$0.50' "$(price claude-haiku-5-5 1000000 0 0)"
+assert_eq "haiku 5.5, short prompt" '$0.01' "$(price claude-haiku-5-5 100000 0 0)"
+assert_eq "a future minor version isn't priced as its predecessor" '$0.00*' "$(price claude-opus-5-9 1000000 0 0)"
+
+# --- SubagentStop hook ---
+hp="$tmp/my proj"; hb="$hp/.claude/test-docs/runs/pay-8/pay-8-r1"; mkdir -p "$hb" "$hp/.claude/qa-runs"
+hs="$hp/.claude/qa-runs/pay-8.json"; printf '{"runId":"pay-8-r1","currentRound":"R1","bundleDir":"%s"}\n' "$hb" > "$hs"
+hd="$root/$(printf '%s' "$hp" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$hd/h1/subagents"
+{ printf '{"type":"user","timestamp":"2026-01-01T09:00:00Z","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>PAY-8</command-args>"}}\n'; line h1 2026-01-01T10:00:00Z claude-opus-5-6 1000000 0 0; } > "$hd/h1.jsonl"
+agent() { python3 -I -c 'import json,sys; print(json.dumps({"type":"user","message":{"content":sys.argv[1]}}))' "$1" > "$hd/h1/subagents/agent-r.jsonl"; }
+fire() { printf '{"agent_type":"%s","cwd":"%s","transcript_path":"%s","agent_transcript_path":"%s"}' "$1" "$hp" "$hd/h1.jsonl" "$hd/h1/subagents/agent-r.jsonl" | QA_COST_LEDGER="$tmp/lh.md" "$RC" hook; }
+agent "- Plugin root: /opt/x
+- Run-state: $hs"
+assert_eq "hook: no report yet -> silent" "" "$(fire qa-skill:qa-reporter)"
+assert_eq "hook: no report yet -> no ledger" "no" "$([ -f "$tmp/lh.md" ] && echo yes || echo no)"
+echo '{"verdict":"NO-GO"}' > "$hb/report.json"
+assert_eq "hook: another agent -> silent" "" "$(fire qa-skill:qa-executor)"
+out="$(fire qa-skill:qa-reporter)"
+assert_contains "hook: shows the COST line to the user" '"systemMessage": "COST: pay-8 pay-8-r1 · R1 ≈ $4.00' "$out"
+out="$(fire qa-reporter)"
+assert_contains "hook: a second stop adds nothing" "already recorded" "$out"
+assert_eq "hook: one row" "1" "$(grep -c '| pay-8 |' "$tmp/lh.md")"
+rm "$tmp/lh.md"; agent "Bundle dir: $hb, round R1"
+assert_contains "hook: run found by its bundle" "COST: pay-8" "$(fire qa-skill:qa-reporter)"
+printf 'not json' | "$RC" hook; assert_eq "hook: broken input never fails the run" "0" "$?"
+
 # --- list / bad input ---
 assert_eq "list on missing ledger" "NONE" "$("$RC" list --ledger "$tmp/none.md")"
 "$RC" record "$tmp/missing.json" --ledger "$ledger" >/dev/null 2>&1; assert_eq "missing run-state -> exit 2" "2" "$?"

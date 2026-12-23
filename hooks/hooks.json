@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "(^|:)qa-reporter$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-cost.sh hook",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

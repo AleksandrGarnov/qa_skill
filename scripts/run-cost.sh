@@ -8,31 +8,53 @@
 # API-equivalent cost — the trend matters, not the bill.
 #
 # Usage:
-#   run-cost.sh record <run-state.json> [--ledger F] [--projects-root D] [--now ISO]   # append one row
+#   run-cost.sh record <run-state.json> [--once] [--ledger F] [--projects-root D] [--now ISO]   # append one row
+#       --once: no second row for a round whose report hasn't changed since its row — safe to repeat
+#   run-cost.sh hook    # SubagentStop hook (hooks.json): event JSON on stdin; when the qa-reporter agent
+#                       # finishes with a verdict, records the round and shows the COST line. Always exits 0.
 #   run-cost.sh list [--ledger F]                                                      # print the ledger (or NONE)
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: run-cost.sh record <run-state.json> [...] | list [--ledger F]" >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: run-cost.sh record <run-state.json> [...] | hook | list [--ledger F]" >&2; exit 2; }
 shift
+[ "$cmd" = "hook" ] && { QA_HOOK_EVENT="$(cat)"; export QA_HOOK_EVENT; }   # the heredoc below takes stdin
 
 python3 - "$cmd" "$@" <<'PY'
-import datetime as dt, glob, json, os, re, sys
+import contextlib, datetime as dt, glob, io, json, os, re, sys
 
-# $/MTok: input, output, cache read. Cache writes: 5m = 1.25x input, 1h = 2x input. Checked 2026-12-22.
+# $/MTok: input, output, cache read. Cache writes: 5m = 1.25x input, 1h = 2x input.
+# Source: platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-23. A model is priced only on an
+# exact name (a date suffix aside): a new version must show up as unpriced, not borrow its predecessor's price.
 PRICES = {
+    "claude-fable-5-2": (8.0, 40.0, 0.20),
+    "claude-mythos-5-2": (8.0, 40.0, 0.20),
     "claude-fable-5-1": (10.0, 50.0, 0.25),
+    "claude-mythos-5-1": (10.0, 50.0, 0.25),
+    "claude-fable-5": (10.0, 50.0, 1.0),
+    "claude-mythos-5": (10.0, 50.0, 1.0),
+    "claude-opus-5-6": (4.0, 20.0, 0.20),
     "claude-opus-5-5": (4.0, 20.0, 0.20),
     "claude-opus-5": (5.0, 25.0, 0.50),
-    "claude-sonnet-5-5": (2.0, 10.0, 0.20),
+    "claude-opus-4-8": (5.0, 25.0, 0.50),
+    "claude-opus-4-7": (5.0, 25.0, 0.50),
+    "claude-opus-4-6": (5.0, 25.0, 0.50),
+    "claude-opus-4-5": (5.0, 25.0, 0.50),
+    "claude-opus-4-1": (15.0, 75.0, 1.50),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10),
     "claude-sonnet-5": (2.0, 10.0, 0.20),
+    "claude-sonnet-4-6": (3.0, 15.0, 0.30),
+    "claude-sonnet-4-5": (3.0, 15.0, 0.30),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
+    "claude-haiku-4-5": (1.0, 5.0, 0.10),
 }
+LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05))}   # dearer when the prompt is longer than this
 HEADER = """# QA cost ledger (personal)
 > One row per QA iteration: what the main session and its subagents spent since the previous row for the
 > same task. $ = Anthropic API list prices (API-equivalent on a subscription). Written by `run-cost.sh record`;
 > not part of any report. "Peak ctx" is the largest main-session context — the number that drives cost.
-> "Duration" is wall-clock from the iteration's first API call to the row (the time budget: light ≤ 15 min, normal ≤ 30, complex ≤ 40).
+> "Duration" is wall-clock from the round's start (its test-iteration call) to the row (the time budget: light ≤ 15 min, normal ≤ 30, complex ≤ 40).
 
 | Date | Task | Run · round | Verdict | API calls main / sub | Peak ctx | Tokens main / sub | ≈ $ | Until | Duration |
 |------|------|-------------|---------|----------------------|----------|-------------------|-----|-------|----------|
@@ -47,21 +69,22 @@ def parse_ts(s):
 def opts(args):
     out, pos, i = {}, [], 0
     while i < len(args):
-        if args[i].startswith("--"):
+        if args[i] == "--once":
+            out["once"] = True; i += 1
+        elif args[i].startswith("--"):
             if i + 1 >= len(args): die(f"missing value for {args[i]}")
             out[args[i][2:]] = args[i + 1]; i += 2
         else:
             pos.append(args[i]); i += 1
     return out, pos
 
-def price_of(model):
-    for key in sorted(PRICES, key=len, reverse=True):
-        if model.startswith(key):
-            return PRICES[key]
-    return None
+def price_of(model, prompt=0):
+    key = re.sub(r"(-\d{8})?(\[\w+\])?$", "", model)
+    limit, dearer = LONG_PROMPT.get(key, (None, None))
+    return dearer if limit and prompt > limit else PRICES.get(key)
 
 def cost(u, model):
-    p = price_of(model)
+    p = price_of(model, ctx(u))
     if p is None:
         return None
     inp, out, read = p
@@ -110,6 +133,22 @@ def last_until(ledger, task):
         if len(cells) >= 9 and cells[1] == task and re.match(r"\d{4}-\d\d-\d\dT", cells[8]):
             last = parse_ts(cells[8])
     return last
+
+def recorded(ledger, task, run, report):
+    """The task's last row if it is this round's and was written after the report's last change."""
+    last = None
+    if os.path.exists(ledger):
+        for row in open(ledger, encoding="utf-8"):
+            cells = [c.strip() for c in row.strip().strip("|").split("|")]
+            if len(cells) >= 9 and cells[1] == task:
+                last = cells
+    if not last or last[2] != run or not re.match(r"\d{4}-\d\d-\d\dT", last[8]):
+        return None
+    try:
+        changed = int(os.stat(report).st_mtime)
+    except OSError:
+        return None
+    return last if parse_ts(last[8]).timestamp() >= changed else None
 
 def own_session(text, task_dir, task):
     """A session counts for the task if its test-iteration invocation names the task, or — when it was
@@ -190,13 +229,20 @@ def record(o, pos):
         pass
     ledger = o["ledger"]
     until = parse_ts(o["now"]) if "now" in o else dt.datetime.now(dt.timezone.utc)
+    if o.get("once"):
+        row = recorded(ledger, task, run, os.path.join(bundle, "report.json"))
+        if row:
+            print(f"COST: {task} {run} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded) -> {ledger}")
+            return
     since = last_until(ledger, task)
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
     root = o.get("projects-root") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
 
     found = list(session_files(root, project_dir, task_dir, task))
+    starts = [s for _, _, ss in found for s in ss if s <= until]
+    began = run_start(bundle, starts)
     if since is None:
-        since = run_start(bundle, [s for _, _, starts in found for s in starts])
+        since = began
 
     main_calls, sub_calls, sessions = [], [], 0
     for main, subs, _ in found:
@@ -218,7 +264,11 @@ def record(o, pos):
     peak = max((ctx(u) for u, _, _ in main_calls), default=0)
     tok_main = sum(total(u) for u, _, _ in main_calls)
     tok_sub = sum(total(u) for u, _, _ in sub_calls)
-    first = min(c[2] for c in main_calls + sub_calls)
+    # The round's start: the call that began this run; for a later round in the same bundle, the first call
+    # after the previous row. Talk about the last verdict is paid for in this row but isn't the round's time.
+    if began is None or (since and began < since):
+        began = min((s for s in starts if since is None or s > since), default=None)
+    first = began or min(c[2] for c in main_calls + sub_calls)
     mins = int((until - first).total_seconds() // 60)
     dur = f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{mins}m"
     usd = f"{dollars:.2f}" + ("*" if unpriced else "")
@@ -235,11 +285,47 @@ def record(o, pos):
     print(f"COST: {task} {run} ≈ ${usd} · {dur} · calls {len(main_calls)}/{len(sub_calls)} · peak ctx {fmt_m(peak)} "
           f"· sessions {sessions}{note} -> {ledger}")
 
+def hook(o):
+    """SubagentStop: find the run-state named in the reporter's prompt and record the round once."""
+    e = json.loads(os.environ.get("QA_HOOK_EVENT") or "{}")
+    if str(e.get("agent_type") or "").split(":")[-1] != "qa-reporter":
+        return
+    with open(os.path.expanduser(e["agent_transcript_path"]), encoding="utf-8", errors="replace") as f:
+        content = (json.loads(f.readline()).get("message") or {}).get("content")
+    prompt = content if isinstance(content, str) else "\n".join(b.get("text", "") for b in content or [])
+    state = None
+    for m in re.finditer(r"(?=(/[^\n\"'`]*?\.claude/qa-run(?:s/[\w.-]+?)?\.json))", prompt):
+        if os.path.isfile(m.group(1)):
+            state = m.group(1); break
+    if not state:   # named by its bundle only
+        for f in glob.glob(os.path.join(e.get("cwd") or ".", ".claude", "qa-runs", "*.json")):
+            b = json.load(open(f, encoding="utf-8")).get("bundleDir")
+            if b and re.search(re.escape(b.rstrip("/")) + r"(?![\w-])", prompt):
+                state = f; break
+    if not state:
+        return
+    bundle = json.load(open(state, encoding="utf-8")).get("bundleDir") or ""
+    if not json.load(open(os.path.join(bundle, "report.json"), encoding="utf-8")).get("verdict"):
+        return   # stopped before a verdict: the next reporter's row covers it
+    o["once"] = True
+    if e.get("transcript_path"):
+        o.setdefault("projects-root", os.path.dirname(os.path.dirname(os.path.expanduser(e["transcript_path"]))))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        record(o, [state])
+    print(json.dumps({"systemMessage": out.getvalue().strip()}, ensure_ascii=False))
+
 cmd, args = sys.argv[1], sys.argv[2:]
 o, pos = opts(args)
 o.setdefault("ledger", os.environ.get("QA_COST_LEDGER") or os.path.expanduser("~/.qa-skill/cost-ledger.md"))
 if cmd == "record":
     record(o, pos)
+elif cmd == "hook":
+    try:
+        hook(o)
+    except (Exception, SystemExit):
+        pass   # bookkeeping never gets in the way of a run; the session's own `record --once` reports errors
+    sys.exit(0)
 elif cmd == "list":
     if os.path.exists(o["ledger"]):
         sys.stdout.write(open(o["ledger"], encoding="utf-8").read())
