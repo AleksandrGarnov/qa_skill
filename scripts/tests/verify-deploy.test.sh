@@ -62,6 +62,15 @@ assert_eq "by hand: same id at the end -> exit 0" "0" "$(vd - "$COMMIT" --build 
 assert_eq "by hand: another id at the end -> exit 2" "2" "$(vd - "$COMMIT" --build img-2 --how "image id" --bundle "$b" --phase end --round R1 --service web)"
 assert_eq "by hand: no start in this round -> exit 2" "2" "$(vd - "$COMMIT" --build img-1 --how "image id" --bundle "$b" --phase end --round R2 --service web)"
 
+# the image is part of the build
+im="$tmp/im"; mkdir -p "$im"; b="$im"
+assert_eq "image: start -> exit 0" "0" "$(vd "file://$tmp/ok.json" "$COMMIT" --image img1 --bundle "$im" --phase start --round R1)"
+assert_eq "image is recorded" "img1" "$(rec image)"
+assert_eq "same image at the end -> exit 0" "0" "$(vd "file://$tmp/ok.json" "$COMMIT" --image img1 --bundle "$im" --phase end --round R1)"
+assert_eq "same commit, another image -> exit 2" "2" "$(vd "file://$tmp/ok.json" "$COMMIT" --image img2 --bundle "$im" --phase end --round R1)"
+assert_eq "image mismatch is recorded" "mismatch/img2" "$(rec status image)"
+assert_eq "by hand: another image -> exit 2" "2" "$(vd - "$COMMIT" --build deadbee --how git --image img2 --bundle "$im" --phase end --round R1)"
+
 rm -rf "$tmp"
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

@@ -49,6 +49,12 @@ check "new commit taken mid-round" 1 "$D[1:]=[dep('start',12,'bbbbbbb'),dep('end
 check "second service without an end check" 1 "$D.append(dep('start',0,'ccc',service='web'))" "service web"
 check "checks of an earlier round don't count" 1 "state['currentRound']='R2'" "no deploy check recorded for round R2"
 check "row carried over from an earlier round isn't re-run" 0 "$CH report['results']=[dict(row('1','a1',200),round='R0')]"
+IM="$D[0]['image']='img1'; $D[1]['image']='img1';"
+check "same image at both ends -> OK" 0 "$IM"
+check "same commit, another image at the end" 1 "$IM $D[1]['image']='img2'" "started on image img1, ended on img2"
+check "image recorded at the start only" 1 "$D[0]['image']='img1'" "repeat it with --image"
+check "image changed, new start check, nothing accounted for" 1 "$IM $D[1:]=[dict(dep('start',12),image='img2'),dict(dep('end',30),image='img2')]" "item 1: the build changed"
+check "image changed, reasoned unaffected" 0 "$IM $D[1:]=[dict(dep('start',12),image='img2'),dict(dep('end',30),image='img2')]; report['buildChange']={'unaffected':[{'itemId':'1','reason':'x'},{'itemId':'2','reason':'x'}]}"
 # login
 check "item without authRole" 1 "del manifest['items'][0]['authRole']" "no authRole"
 check "role never probed" 1 "stand['auth']=[]" "no OK login probe"
