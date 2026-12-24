@@ -8,6 +8,9 @@
 # while waiting. Places: 2 qa-executor batches + 1 qa-reexecutor on the shared stand, 4 + 2 on a run's own stand.
 # A free place goes to the waiting run that holds the fewest, then to whoever came first. SubagentStop frees it;
 # an agent silent for 15 minutes loses it. Waited 9 minutes -> the call is refused with "repeat it".
+# A run that holds nothing on a shared stand and has waited 3 minutes gets one place over the limit (one per server):
+# another run's long batches must not hold up a one-minute check.
+# A batch that doesn't touch the stand (CI, production reads) has the line `STAND: none` in its spawn prompt: no place, no wait.
 #
 # Which stand: runs wait for each other only on the same server, `standAddress=<its IP>` in the run-state
 # (`qa-bundle.sh state set <run-state> standAddress=<ip>`). An address, not a name: two projects on one server must
@@ -17,7 +20,7 @@
 #
 # Usage: stand-queue.sh hook      # PreToolUse / SubagentStop event JSON on stdin (hooks/hooks.json)
 #        stand-queue.sh status    # who is on each stand, who waits, seconds per call by number of neighbours
-#   QA_STAND_QUEUE_DIR=<dir> (default ~/.qa-skill/stand-queue) · QA_STAND_WAIT=<seconds> (default 540)
+#   QA_STAND_QUEUE_DIR=<dir> (default ~/.qa-skill/stand-queue) · QA_STAND_WAIT=<seconds> (default 540) · QA_STAND_EXTRA=<seconds> (default 180)
 set -uo pipefail
 mode="${1:-hook}"
 if [ "$mode" = hook ]; then
@@ -89,7 +92,7 @@ def status():
         print('NONE')
 
 def run_of(e, agent):
-    """(run id, queue name, server address) of the run whose bundle the agent's prompt names."""
+    """(run id, queue name, server address) of the run whose bundle the agent's prompt names first; None: no stand."""
     t = os.path.expanduser(e.get('transcript_path') or '')
     first = ''
     for p in (e.get('agent_transcript_path') or '', os.path.join(t[:-6], 'subagents', f'agent-{agent}.jsonl'), t):
@@ -97,12 +100,18 @@ def run_of(e, agent):
             with open(p, encoding='utf-8') as f:
                 first = json.dumps(json.loads(f.readline()), ensure_ascii=False)
             break
+    if re.search(r'(?:"|\\n)STAND: none\b', first):
+        return None
+    found = []                                # a prompt may also name an older run's files: open runs first, then by position
     proj = os.environ.get('CLAUDE_PROJECT_DIR') or e.get('cwd') or '.'
     for p in glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json')):
         s = load(p)
         b = s.get('bundleDir') or ''
-        if b and re.search(re.escape('/'.join(b.rstrip('/').split('/')[-2:])) + r'(?![\w-])', first):
-            return s.get('runId') or os.path.basename(b), re.sub(r'[^\w.-]', '-', s.get('standQueue') or '') or SHARED, str(s.get('standAddress') or '')
+        m = b and re.search(re.escape('/'.join(b.rstrip('/').split('/')[-2:])) + r'(?![\w-])', first)
+        if m:
+            found.append((s.get('status') == 'verdict', m.start(), s.get('runId') or os.path.basename(b), re.sub(r'[^\w.-]', '-', s.get('standQueue') or '') or SHARED, str(s.get('standAddress') or '')))
+    if found:
+        return min(found)[2:]
     return (e.get('session_id') or 'unknown')[:8], SHARED, ''
 
 def hook():
@@ -126,7 +135,11 @@ def hook():
                 q.on[agent].update(seen=time.time(), calls=q.on[agent]['calls'] + 1,
                                    neighbours=max(q.on[agent]['neighbours'], sum(meet(v, q.on[agent]) for v in q.on.values()) - 1))
                 return 0
-    run, name, address = run_of(e, agent)
+    who = run_of(e, agent)
+    if who is None:
+        return 0
+    run, name, address = who
+    patience = float(os.environ.get('QA_STAND_EXTRA') or 180)
     limit, until = LIMITS[name == SHARED][kind], time.time() + float(os.environ.get('QA_STAND_WAIT') or 540)
     while True:
         with Queue(name) as q:
@@ -138,11 +151,13 @@ def hook():
             busy = [v for v in q.on.values() if v['type'] == kind and meet(v, me)]
             held = lambda v: sum(b['run'] == v['run'] for b in busy)
             first = min((k for k, v in q.wait.items() if v['type'] == kind and meet(v, me)), key=lambda k: (held(q.wait[k]), q.wait[k]['since']))
-            if len(busy) < limit and first == agent:
+            extra = (len(busy) == limit and name == SHARED and held(me) == 0 and now - me['since'] >= patience
+                     and not any(v.get('extra') and meet(v, me) for v in q.on.values()))
+            if (len(busy) < limit or extra) and first == agent:
                 del q.wait[agent]
                 near = sum(meet(v, me) for v in q.on.values())
                 q.on[agent] = {'run': run, 'type': kind, 'since': now, 'seen': now, 'calls': 1, 'address': address,
-                               'waited': int(now - me['since']), 'neighbours': near}
+                               'waited': int(now - me['since']), 'neighbours': near, 'extra': extra}
                 return 0
             others = ', '.join(sorted({v['run'] for v in busy}))
             if now >= until:
