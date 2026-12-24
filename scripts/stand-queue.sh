@@ -5,7 +5,8 @@
 # server; answers slowed down and each run took longer. Runs can't see each other, the hook can.
 #
 # As a PreToolUse hook it holds a batch agent's first command until the stand has a free place: no tokens are spent
-# while waiting. Places: 2 qa-executor batches + 1 qa-reexecutor on the shared stand, 4 + 2 on a run's own stand.
+# while waiting. Places: 2 qa-executor batches + 1 qa-reexecutor on the shared stand (3 + 1 while no other run is on
+# that server; back to 2 as its batches end once one comes), 4 + 2 on a run's own stand.
 # A free place goes to the waiting run that holds the fewest, then to whoever came first. SubagentStop frees it;
 # an agent silent for 15 minutes loses it. Waited 9 minutes -> the call is refused with "repeat it".
 # A run that holds nothing on a shared stand and has waited 3 minutes gets one place over the limit (one per server):
@@ -161,9 +162,10 @@ def hook():
             me['seen'] = now
             on, wait = elsewhere(name, me)
             shared = name == SHARED or any(v['run'] != run for v in [*on.values(), *wait.values()])
-            limit = LIMITS[shared][kind]
             on = [v for v in q.on.values() if meet(v, me)] + list(on.values())
             wait = {**wait, **{k: v for k, v in q.wait.items() if meet(v, me)}}
+            alone = all(v['run'] == run for v in [*on, *wait.values()])
+            limit = LIMITS[shared][kind] + (shared and alone and kind == 'qa-executor')
             busy = [v for v in on if v['type'] == kind]
             held = lambda v: sum(b['run'] == v['run'] for b in busy)
             first = min((k for k, v in wait.items() if v['type'] == kind), key=lambda k: (held(wait[k]), wait[k]['since']))
