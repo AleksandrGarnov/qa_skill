@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.84.1] - 2026-12-24
+
+### Fixed
+- **Parallel checks no longer lose records.** `capture.sh`, `stand-record.sh` and `qa-bundle.sh state set` rewrote their
+  file without a lock: of 12 parallel calls 7 or 8 records survived. A real run lost a login check this way and got a
+  red stand gate.
+- **Runs on one server always see each other.** A run with a `standQueue` of its own put four more batches on a shared
+  server and the other runs didn't know; the server started to answer 502. The address now counts across all queues.
+- **An unanswered closing check is repeated before the report**, not after it.
+
 ## [2.84.0] - 2026-12-24
 
 ### Changed
