@@ -94,6 +94,28 @@ git -C "$pr" branch feature/SHOP-8-a; git -C "$pr" branch feature/SHOP-8-b; st="
 bash "$QB" init "$pr/.claude/docs" SHOP-8 shop-8-r1 >/dev/null 2>&1; assert_eq "several candidate branches -> left empty" "" "$(get branch)"
 bash "$QB" init "$pr/.claude/docs" SHOP-8 shop-8-r1 feature/SHOP-8-b >/dev/null 2>&1; assert_eq "filled in when given later" "feature/SHOP-8-b" "$(get branch)"
 
+# --- next-round: a new round gets its own bundle ---
+nr() { env -u CLAUDE_PROJECT_DIR bash "$QB" next-round "$st" 2>&1; }
+st="$pr/.claude/qa-runs/shop-9.json"
+b1="$(bash "$QB" init "$pr/.claude/docs" SHOP-9 r1-20260101 feature/SHOP-9 2>/dev/null | sed -n 's/^BUNDLE-DIR: //p')"
+assert_match "no report yet -> refused" "^NEXT-ROUND-FAIL: r1-20260101 has no report yet" "$(nr)"
+printf '## Items\n| 1 | a |\nchanged after freeze: 1 — user: "ok"\nre-test scope: reduced by user — "only 1"\n## Exit criteria\n- [x] 0 blockers\n' > "$b1/manifest.md"
+echo '{"items":[{"id":"1"}]}' > "$b1/manifest.json"; echo '{"verdict":"NO-GO"}' > "$b1/report.json"; mkdir "$b1/prompts"; echo go > "$b1/prompts/a.md"
+printf '# j\n## Resume here\nR1 done\n## Left on stand\n| What | Where | Created | Status |\n|---|---|---|---|\n| user A | db | 1 | kept: for R2 |\n| flag B | cfg | 2 | reverted |\n## Log\n- x\n' > "$b1/journal.md"
+python3 -I - "$st" <<'PY'
+import json,sys; s=json.load(open(sys.argv[1])); del s['freeze']; s.update(status='verdict',standAddress='192.0.2.5'); json.dump(s,open(sys.argv[1],'w'))
+PY
+assert_match "a finished bundle can't be given another round" "STATE-FAIL: r1-20260101 already has .*next-round" "$(bash "$QB" state set "$st" status=running currentRound=R2 2>&1)"
+assert_eq "and stays as it was" "verdict R1" "$(get status) $(get currentRound)"
+out="$(nr)"; b2="$(get bundleDir)"
+assert_eq "the run-state moves to the new round" "shop-9-r2 planning R2 feature/SHOP-9 192.0.2.5" "$(get runId) $(get status) $(get currentRound) $(get branch) $(get standAddress)"
+assert_eq "this version's gates apply to it" "$b2/gates/freeze.json" "$(get freeze)"
+assert_match "says what came along" "^CARRIED: manifest.md, manifest.json, prompts, 1 row" "$out"
+assert_eq "the old round's changes, cuts and ticks don't" "0 1" "$(grep -cE 'after freeze|re-test scope|\[x\]' "$b2/manifest.md") $(grep -c '^- \[ \] 0 blockers' "$b2/manifest.md")"
+assert_eq "what is still on the stand does" "1 0" "$(grep -c '^| user A' "$b2/journal.md") $(grep -c 'flag B' "$b2/journal.md")"
+assert_eq "no report in the new round, the old one untouched" "no NO-GO" "$([ -e "$b2/report.json" ] && echo yes || echo no) $(jq -r .verdict "$b1/report.json")"
+echo '{"verdict":"NO-GO"}' > "$b2/report.json"; nr >/dev/null; assert_eq "and the round after it" "shop-9-r3 R3" "$(get runId) $(get currentRound)"
+
 cat > "$tmp/state_good.json" <<JSON
 {
   "schemaVersion": 1,
