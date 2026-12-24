@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.83.0] - 2026-12-24
+
+### Added
+- **Two branches can be tested together while the run is open.** The merge gate blocked a real run that merged two
+  related branches in a temporary folder only to run the tests on the result. `qa-bundle.sh scratch-merge` now makes
+  that merge in a throwaway worktree, and the gate's message names the command. The gate itself got stricter: pushing
+  such a merge from a detached checkout counts as landing the branch and is blocked until the run allows it.
+- **The stand's image is part of the build check.** On a real stand the image was rebuilt during the run and the PHP
+  version changed, while the commit stayed the same and the check stayed green. `verify-deploy.sh --image <id>` records
+  the image at the start and at the end; another image means the same as another commit: re-run the affected items or
+  say why they aren't affected.
+
 ## [2.82.0] - 2026-12-24
 
 ### Changed
