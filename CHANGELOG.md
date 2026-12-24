@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.84.0] - 2026-12-24
+
+### Changed
+- **Less waiting for a shared stand.** Two runs on one server each lost about 15 minutes in the queue. A batch that
+  doesn't touch the stand (CI, production reads) now skips the queue: `STAND: none` in its prompt. A run that holds no
+  place and has waited 3 minutes gets one place over the limit, one per server at a time.
+
+### Fixed
+- **The queue takes a batch for the right run.** A prompt that also named a file of an older run was counted as that
+  run's batch, without its server address. The open run named first now counts.
+- **Journal times are real.** One run typed the times itself and was over an hour ahead by the end. `qa-bundle.sh log`
+  adds a line with the current UTC time.
+- **The phase files are given by full path.** Two of three runs looked for them in the plugin's root first.
+- **The report agent re-runs every gate after its last edit.** In a real run it fixed one check, broke another with the
+  same edit and returned the earlier "all green" lines. The main session caught it by running the gates again.
+
 ## [2.83.0] - 2026-12-24
 
 ### Added
