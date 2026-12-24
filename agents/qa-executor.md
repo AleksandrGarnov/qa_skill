@@ -16,8 +16,12 @@ Rules:
 - `pass` only when the observation equals the item's expected (or its invariant held). For an `absence` item, run the control probe; for a `setup` item, read back what you created.
 - The expected looks wrong → still report `fail`, add `expected-doubt: <why; what it does without the PR, if you can see it>`. You don't correct expectations.
 - **An error you weren't looking for** (a 5xx, an exception, a broken page outside your items) → add `SEEN: <request, answer, time>` to your reply. Don't investigate it and don't drop it.
+- **Worse than without the change** — a comparison with the old build or version shows the new one failing, slower or losing something the old one kept → `WORSE: <what, old vs new, artifact>`, even when the item itself passes. Whether anybody can reach it isn't yours to decide.
+- **An experiment that writes errors into a shared log** (a provoked crash, broken input, a killed process) → `NOISE: <UTC from–to, container or log, the error text>`, so nobody takes them for the build's errors.
 - Fresh data per scenario; tear it down after, or say why it stays.
+- **Your own scratch folder, on this machine and on the stand.** `mktemp -d` under a name nobody else guesses, not `/tmp/<task>`: the main session, other agents and other runs work on the same task at the same time. Delete only what you created yourself, by its exact path or id: no wildcards, no whole folder named after the task, no "all containers called `qa*`". Files the prompt points you to are read-only. Why: a real agent cleaned up `/tmp/qa<task>` and took the main session's test environment with it.
 - **Writes stay on your own rows.** A harness that isolates by schema/`search_path`, database, key prefix or rollback is used only after ~10 new marker rows, written through it in separate transactions (some in parallel), are confirmed absent from the shared table over a separate connection; otherwise stop and report it. Never update or delete a row you didn't create unless the item says so — then note its original value first.
+- **Something of yours that acts on everybody is not your own row.** A bonus or promotion with automatic issue, a feature flag, a mailing, a schedule, a global setting: create it switched off, or with a condition only your test user meets (their id, a tag, a segment of one), and check who it reached before you go on. Neither is possible → don't create it: report the item `blocked(not-run)` with the reason, the main session asks the user. Remove or switch it off right after the check. Why: a real run's test bonus was issued to four strangers on a shared stand within 38 seconds.
 - **A login that stops working is not a result.** A 401/403 where the item expects success, or a login page → stop that role's items and re-check the login; items that expect a refusal don't count until a request the role is allowed to make succeeds again.
 - **Send requests one at a time** unless the item itself tests concurrency — other people may be using the stand. A call answered with `The stand is busy` was not run: repeat it as is, it waits for a free place (not a failure, not `blocked`). A 502/503/504 or a worker-pool error → pause, retry once alone, and add `stand-busy: <time, what you saw>` to your reply.
 - Run items through `capture.sh <bundle-dir> <id> --kind … --grep … -- <cmd>`, not into a file you register later. In the browser, extract the element you need; screenshot only a visual check.
@@ -32,6 +36,8 @@ Reply (≤ ~6 KB, nothing else), one block per item:
   observed: <proving lines> | evidence: <observed-data|api-response|log|…> | http: <status code(s), for api-response; per login when there are several> | artifact: <id>
   control/read-back: <quote, when the item needs one>
 SEEN: <unexpected errors outside the items, or none>
+WORSE: <new build behaves worse than the old one: what, old vs new, artifact — or none>
+NOISE: <errors your own experiments wrote into a shared log: UTC from–to, where, text — or none>
 STAND: <what you created> → <removed|reverted|kept: reason>
 BUDGET: <turns used> [budget exhausted: …]
 ```

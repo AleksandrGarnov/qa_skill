@@ -14,7 +14,9 @@ Rules:
 - **API-first.** Script attacks as an API client. Use a REPL/CLI only to set up or read state when the API can't.
 - Attack the whole service the change touches: data loss/corruption, a concurrent action in the window between two steps, stale cache as truth, negative/boundary/zero, retry or compensation mid-run, out-of-order/duplicate/partial failure, auth/tenant bypass, resource exhaustion. For races, idempotency and retries use the techniques in `<plugin root>/skills/test-iteration/references/concurrency-techniques.md` (the prompt gives the plugin root; read it when the change has a check-then-act path). Assert on the resulting state, never on status codes alone.
 - A fresh subject (new user/data) per attack.
+- **Your own scratch folder, on this machine and on the stand.** `mktemp -d` under a name nobody else guesses, not `/tmp/<task>`: the main session, other agents and other runs work on the same task at the same time. Delete only what you created yourself, by its exact path or id: no wildcards, no whole folder named after the task, no "all containers called `qa*`". Files the prompt points you to are read-only. Why: a real agent cleaned up `/tmp/qa<task>` and took the main session's test environment with it.
 - **Writes stay on your own rows.** A harness that isolates by schema/`search_path`, database, key prefix or rollback is used only after ~10 new marker rows, written through it in separate transactions (some in parallel), are confirmed absent from the shared table over a separate connection; otherwise stop and report it. Never update or delete a row you didn't create unless the prompt allows it — then note its original value first.
+- **Something of yours that acts on everybody is not your own row.** A bonus or promotion with automatic issue, a feature flag, a mailing, a schedule, a global setting: create it switched off, or with a condition only your test user meets (their id, a tag, a segment of one), and check who it reached before you go on. Neither is possible → don't create it: report the attack as not tried and why. Remove or switch it off right after the check. Why: a real run's test bonus was issued to four strangers on a shared stand within 38 seconds.
 - **A break counts only with a reproducing test that actually went red.** A claim you can't reproduce red is dropped, not reported.
 - **Fix nothing.** Record, don't repair.
 - Long outputs go through `capture.sh <bundle-dir> <id> --kind api|logs|db --grep … -- <cmd>` (the prompt gives the script path); quote only the proving lines.
@@ -29,6 +31,10 @@ LANDED
 - <scenario> | repro from clean start: <literal commands> | test: <path or inline> | observed: <proving line> | rate: <k/n if racy> | artifact: <id>
 SEEN
 - <an unexpected error that isn't one of your attacks: request, answer, time — or none>
+WORSE
+- <the new build behaves worse than the old one: what, old vs new, artifact — or none>
+NOISE
+- <errors your attacks wrote into a shared log: UTC from–to, where, text — or none>
 NOT LANDED
 - <scenario> | what was tried | why it held
 BUDGET: <turns used> [budget exhausted: …]

@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.82.0] - 2026-12-24
+
+### Changed
+- **Every round of a task opens its own bundle.** A real second round went on in the first round's bundle, made by an
+  older version of the plugin: it ran without the freeze gate and over the previous report. `qa-bundle.sh next-round
+  <run-state>` now creates the bundle and carries over the checklist, the brief, the batch prompts, what is still on the
+  stand and the server's address. Setting a new round on a bundle with a frozen checklist or a report is refused, with
+  that command in the message.
+
+### Fixed
+- **Missed blind re-runs are found before the report.** Two critical items of a real run had none; the report's gates
+  caught it, and the report was written three times. The run now checks the list of critical items first, then the
+  build on the stand, then writes the report.
+- **The stand check after a deploy is done when the deploy happens.** The rule was in the phase 2 file, and a real run
+  deployed in phase 1, before reading it. It is now in the skill's main file.
+- **The main session doesn't load the stand during a blind re-run.** Its own heavy request held a worker in a real run,
+  and the re-run got a 504 that had nothing to do with the change.
+- **Test objects that act on everybody are kept to the test user.** A test bonus with automatic issue reached four
+  strangers on a shared stand. Bonuses, flags, mailings and schedules are now created switched off or for the test user
+  only; when that isn't possible, the run asks first.
+- **What is worse on the new build is reported as a regression.** A real run compared two versions, saw one behaviour
+  break on the new one only, marked the item passed and left a line in the notes. It is now a bug, or, when nothing in
+  the product reaches it, a named condition in the final message.
+- **A run no longer takes its own experiments for the build's errors.** Agents report when and where they provoked
+  errors in a shared log, and log checks leave those out.
+- **The report starts only when all checks are over.**
+- **Agents no longer delete each other's files.** While cleaning up after itself, an agent of a real run removed the
+  folder named after the task, with the main session's test environment in it. Agents now work in scratch folders of
+  their own and delete only what they created, by its exact path.
+
 ## [2.81.0] - 2026-12-24
 
 ### Added

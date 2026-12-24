@@ -4,7 +4,7 @@
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|paths|state|state-path|runs|resume|worktree|worktree-remove ..." >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|next-round|paths|state|state-path|runs|resume|worktree|worktree-remove ..." >&2; exit 2; }
 
 slugify() {
   printf '%s' "$1" \
@@ -148,6 +148,72 @@ case "$cmd" in
       echo "STATE-KEPT: $proj_state belongs to another run of this task — not replaced (this bundle existed before)" >&2
     fi
     ;;
+  next-round)
+    # A new round = a new bundle: this version's gates all apply, the previous round's report stays as it was, and the
+    # history gate can compare the two checklists. Why: a real R2 went on in the R1 bundle, made by an older version,
+    # and ran without the freeze gate. Carried over: the checklist (boxes unticked; the user's changes and scope cuts
+    # belong to the old round), the brief, batch prompts, what is still on the stand, the server's address.
+    state_file="${2:-}"
+    [ -f "$state_file" ] || { echo "usage: qa-bundle.sh next-round <run-state>" >&2; exit 2; }
+    state_file="$(cd "$(dirname "$state_file")" && pwd)/$(basename "$state_file")"
+    got="$(python3 -I - "$state_file" <<'PY'
+import json, os, re, sys
+try:
+    s = json.load(open(sys.argv[1], encoding='utf-8'))
+except ValueError as e:
+    print(f'NEXT-ROUND-FAIL: unreadable run-state: {e}', file=sys.stderr); raise SystemExit(1)
+b = (s.get('bundleDir') or '').rstrip('/')
+if not os.path.isdir(b):
+    print('NEXT-ROUND-FAIL: the run-state names no existing bundle — start with init', file=sys.stderr); raise SystemExit(1)
+if not any(s.get(k) and os.path.isfile(s[k]) for k in ('reportJson', 'reportMd')):
+    print(f'NEXT-ROUND-FAIL: {s.get("runId")} has no report yet — finish this round first', file=sys.stderr); raise SystemExit(1)
+task_dir = os.path.dirname(b)
+names = os.listdir(task_dir) + [str(s.get('currentRound') or '')]
+nums = [int(m) for n in names for m in re.findall(r'(?:^|[^a-z0-9])r(\d{1,3})(?![a-z0-9])', n.lower())]
+for v in (b, os.path.dirname(os.path.dirname(task_dir)), os.path.basename(task_dir), max(nums or [1]) + 1,
+          s.get('branch') or '', s.get('standAddress') or '', s.get('standQueue') or ''):
+    print(v)
+PY
+)" || exit 1
+    { read -r prev; read -r docs_dir; read -r task_id; read -r n; read -r branch; read -r address; read -r queue; } <<< "$got"
+    out="$(CLAUDE_PROJECT_DIR="${state_file%/.claude/qa-runs/*}" bash "$0" init "$docs_dir" "$task_id" "$task_id-r$n" "$branch")" || exit 1
+    printf '%s\n' "$out"
+    new="$(sed -n 's/^BUNDLE-DIR: //p' <<< "$out")"
+    python3 -I - "$prev" "$new" <<'PY' || exit 1
+import os, re, shutil, sys
+prev, new = sys.argv[1:]
+def read(path):
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return f.read()
+carried = []
+for name in ('manifest.json', 'recon.md', 'prompts'):
+    src, dst = os.path.join(prev, name), os.path.join(new, name)
+    if os.path.exists(src) and not os.path.exists(dst):
+        (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, dst); carried.append(name)
+src, dst = os.path.join(prev, 'manifest.md'), os.path.join(new, 'manifest.md')
+if os.path.isfile(src) and not os.path.exists(dst):
+    old_round = re.compile(r'(?i)^\W*(changed after freeze:|re-?test scope\W+reduced by user)')
+    text = ''.join(re.sub(r'^(\s*[-*] )\[[xX]\]', r'\1[ ]', l) for l in read(src).splitlines(True) if not old_round.match(l))
+    with open(dst, 'w', encoding='utf-8') as f:
+        f.write(text)
+    carried.insert(0, 'manifest.md')
+journal, old = os.path.join(new, 'journal.md'), os.path.join(prev, 'journal.md')
+if os.path.isfile(old):
+    m = re.search(r'(?ms)^## Left on stand[^\n]*\n(.*?)(?=^## |\Z)', read(old))
+    rows = [l for l in (m.group(1) if m else '').splitlines() if l.startswith('|')][2:]
+    rows = [l for l in rows if not re.match(r'(?i)(reverted|removed)', l.strip().strip('|').split('|')[-1].strip())]
+    text = read(journal).rstrip('\n')
+    if rows:
+        text = text.replace('|---|---|---|---|\n', '|---|---|---|---|\n' + '\n'.join(rows) + '\n', 1); carried.append(f'{len(rows)} row(s) left on the stand')
+    with open(journal, 'w', encoding='utf-8') as f:
+        f.write(text + f'\n- continues {prev} — earlier answers are in its journal.md\n')
+print(f'PREVIOUS-BUNDLE: {prev}')
+print('CARRIED: ' + (', '.join(carried) or 'nothing'))
+PY
+    new_state="$(sed -n 's/^RUN-STATE: //p' <<< "$out")"
+    [ -z "$address" ] || bash "$0" state set "$new_state" standAddress="$address" >/dev/null
+    [ -z "$queue" ] || bash "$0" state set "$new_state" standQueue="$queue" >/dev/null
+    ;;
   paths)
     docs_dir="${2:-}"
     task_id="${3:-}"
@@ -192,7 +258,8 @@ PY
         ;;
       set)
         # state set <run-state> key=value …  — status, branch, currentRound, verdict, surfaces, knowledge,
-        # gates.<name>, merged, standQueue, standAddress (stand-queue.sh). A new currentRound also restarts the round's clock.
+        # gates.<name>, merged, standQueue, standAddress (stand-queue.sh). A new currentRound also restarts the round's clock;
+        # refused once the bundle's checklist is frozen or reported: the next round gets its own bundle (next-round).
         # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
         # The first status after `planning` freezes the checklist: a copy for verify-freeze.sh, never overwritten.
@@ -209,6 +276,8 @@ for pair in pairs:
     if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
+        if any(state.get(k) and os.path.isfile(state[k]) for k in ('freeze', 'reportJson')):
+            print(f'STATE-FAIL: {state.get("runId")} already has a frozen checklist or a report — a new round opens its own bundle: qa-bundle.sh next-round {path}', file=sys.stderr); raise SystemExit(1)
         state['roundStartedAt'] = int(time.time())
         state.pop('merged', None)
     if key == 'branch' and value != state.get('branch'):
