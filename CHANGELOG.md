@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.81.0] - 2026-12-24
+
+### Added
+- **Questions that already decide the verdict are asked at the start.** A round could be certain to end in a NO-GO over
+  an unanswered product question, and the user learned it from the report. The run now names such questions once, right
+  after the freeze, with a recommendation, and goes on testing without waiting for the answer.
+- **The whole stand is checked after a deploy.** The build check passed on a real shared stand while its admin panel
+  answered 500 for 13 minutes. After each deploy or restart the run opens one page of every surface, including those the
+  change doesn't touch, and repairs the stand before going on.
+
+### Changed
+- **Runs on different servers no longer wait for each other.** All shared stands had one queue. The run now records its
+  server's IP (`standAddress`), and only runs on the same server share the places. Two projects on one server still
+  meet; a run without an address waits for everybody, as before.
+
+### Fixed
+- **Flaws of the checklist are found before the freeze.** An expected result taken from the code itself was refused only
+  by the last gate, when the checklist could no longer be edited. `qa-bundle.sh state set … status=approved` now runs
+  that part of the coverage gate (`verify-coverage.sh --checklist`) and doesn't freeze until it passes. Checklists
+  already frozen are not affected.
+
 ## [2.80.1] - 2026-12-24
 
 ### Changed

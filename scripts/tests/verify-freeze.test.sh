@@ -15,9 +15,9 @@ items = [dict(id='1', title='old keys against all stands', expected='0 matches',
          dict(id='2', title='export opens', expected='10 rows', criticalPath=True), dict(id='3', title='menu', expected='opens', criticalPath=False)]
 exit_ = ['- [ ] 0 open blockers', '- [ ] old keys match nowhere']
 exec(edit)
-rows = ''.join(f"| **{i['id']}** | {i.get('journey', 'J1')} | {i['title']} | {i['expected']} |\n" for i in items if 'norow' not in i)
+rows = ''.join(f"| **{i['id']}** | {i.get('journey', 'J1')} | {i['title']} | {i['expected']} | {i.get('source', 'spec 1')} | use-case |\n" for i in items if 'norow' not in i)
 json.dump({'items': [{k: i[k] for k in ('id', 'criticalPath')} for i in items]}, open(f'{b}/manifest.json', 'w'))   # like most real ones: no text
-open(f'{b}/manifest.md', 'w').write('# Checklist\n## Items (all)\n| ID | Journey | Check | Expected |\n|---|---|---|---|\n' + rows + '## Exit criteria (locked)\n**Core:**\n' + '\n'.join(exit_) + '\n' + extra + '\n## Notes\n- not a criterion\n')
+open(f'{b}/manifest.md', 'w').write('# Checklist\n## Journeys\n| J | Actor |\n|---|---|\n| J1 | user |\n## Items (all)\n| ID | Journey | Check | Expected | Expected source | Technique |\n|---|---|---|---|---|---|\n' + rows + '## Exit criteria (locked)\n**Core:**\n' + '\n'.join(exit_) + '\n' + extra + '\n## Notes\n- not a criterion\n')
 PY
 }
 # chk <description> <expected rc> <text the output must contain>
@@ -26,10 +26,11 @@ chk() { out="$(bash "$D/verify-freeze.sh" "$st" 2>&1)"; local rc=$?; eq "$1" "$2
 chk "never frozen -> red" 1 "never frozen"
 eq "freezing before the manifest is written is refused aloud" "1" "$(set_ status=approved | grep -c '^FREEZE-SKIPPED')"
 eq "a critical item without a row isn't frozen blind" "1" "$(man "items[0]['norow']=1"; set_ status=approved | grep -c 'FREEZE-SKIPPED: critical item(s) 1 have no row')"
+eq "a source that is the code itself isn't frozen" "1 1" "$(man "items[2]['source']='TTL из кода'"; set_ status=approved > "$tmp/o"; echo "$(grep -c 'names the implementation as its own oracle' "$tmp/o") $(grep -c '^FREEZE-SKIPPED' "$tmp/o")")"
 eq "planning doesn't freeze" "0" "$(man ''; set_ status=planning | grep -c FROZEN)"
 eq "freeze" "FROZEN: 3 item(s), 2 critical, 2 exit criteria" "$(set_ status=approved | tail -1)"
 chk "unchanged" 0 "FREEZE-OK: 2 critical item(s) and 2 exit criteria as frozen"
-man "items[0].update(expected='0 matches on production')"; chk "expected result narrowed" 1 'critical item 1 has another check or expected result: was "old keys against all stands | 0 matches"'
+man "items[0].update(expected='0 matches on production')"; chk "expected result narrowed" 1 'critical item 1 has another check or expected result: was "old keys against all stands | 0 matches | spec 1"'
 man "items[0]['title']='old keys against production'"; chk "check narrowed" 1 "critical item 1 has another check"
 man "items[0]['criticalPath']=False"; chk "critical mark taken off" 1 "critical item 1 is no longer critical"
 man "del items[0]"; chk "critical item removed" 1 "critical item 1 is gone"

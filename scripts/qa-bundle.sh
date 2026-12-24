@@ -192,7 +192,7 @@ PY
         ;;
       set)
         # state set <run-state> key=value …  — status, branch, currentRound, verdict, surfaces, knowledge,
-        # gates.<name>, merged, standQueue (stand-queue.sh). A new currentRound also restarts the round's clock.
+        # gates.<name>, merged, standQueue, standAddress (stand-queue.sh). A new currentRound also restarts the round's clock.
         # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
         # The first status after `planning` freezes the checklist: a copy for verify-freeze.sh, never overwritten.
@@ -200,19 +200,24 @@ PY
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
         shift 3
         python3 -I - "$state_file" "$@" <<'PY'
-import json, os, subprocess, sys, time
+import ipaddress, json, os, subprocess, sys, time
 path, pairs = sys.argv[1], sys.argv[2:]
 state = json.load(open(path, encoding='utf-8'))
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')
-    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue') or (top == 'gates' and name)):
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
         state['roundStartedAt'] = int(time.time())
         state.pop('merged', None)
     if key == 'branch' and value != state.get('branch'):
         state.pop('merged', None)
+    if key == 'standAddress' and value:
+        try:
+            value = str(ipaddress.ip_address(value))
+        except ValueError:
+            print(f"STATE-FAIL: standAddress={value!r} — expected the server's IP address (names differ between projects on one server)", file=sys.stderr); raise SystemExit(2)
     if key == 'merged':
         name, _, commit = value.rpartition('@')
         inside = name and commit and not (name + commit).startswith('-') and any(subprocess.run(

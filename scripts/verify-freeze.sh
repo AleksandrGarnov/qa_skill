@@ -16,15 +16,16 @@
 # STRUCTURAL only: it can't tell that an item was tried before the freeze and quietly reworded; step 7 forbids that.
 # An item's text is its row in the manifest.md `## Items` table (real manifest.json files often carry only ids and flags).
 # Usage: verify-freeze.sh <run-state.json>
-#        verify-freeze.sh --take <run-state.json>   # make the copy (qa-bundle.sh calls it); silent while planning or once made
+#        verify-freeze.sh --take <run-state.json>   # make the copy (qa-bundle.sh calls it); silent while planning or once made;
+#                                              # skipped while verify-coverage.sh --checklist is red
 # Exit: 0 FREEZE-OK · 1 violations · 2 usage / unreadable run-state.
 set -uo pipefail
 take=0; [ "${1:-}" = "--take" ] && { take=1; shift; }
 state="${1:?usage: verify-freeze.sh [--take] <run-state.json>}"
 [ -f "$state" ] || { echo "STATE-MISSING: $state" >&2; exit 2; }
 
-python3 -I - "$state" "$take" <<'PY'
-import json, os, re, sys, time
+python3 -I - "$state" "$take" "$(dirname "$0")/verify-coverage.sh" <<'PY'
+import json, os, re, subprocess, sys, time
 from datetime import datetime, timezone
 
 def load(path):
@@ -77,6 +78,11 @@ if sys.argv[2] == '1':
     if not items or bare:
         print('FREEZE-SKIPPED: ' + (f'critical item(s) {", ".join(bare)} have no row in the `## Items` table of manifest.md' if bare else 'no items in manifest.json yet')
               + ' — write both files, then set status=approved again, before the first item runs')
+        sys.exit(0)
+    # What the coverage gate would refuse at the end is refused now, while the checklist may still be edited.
+    got = subprocess.run(['bash', sys.argv[3], '--checklist', state['manifest']], stdout=subprocess.PIPE, universal_newlines=True)
+    if got.returncode:
+        print(got.stdout.strip() + '\nFREEZE-SKIPPED: the checklist has the violations above — fix manifest.md, then set status=approved again, before the first item runs')
         sys.exit(0)
     os.makedirs(os.path.dirname(snap), exist_ok=True)
     with open(snap, 'w', encoding='utf-8') as f:

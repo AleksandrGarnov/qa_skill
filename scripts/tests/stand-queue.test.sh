@@ -41,6 +41,23 @@ bash "$D/qa-bundle.sh" state set "$tmp/web/.claude/qa-runs/own-c.json" standQueu
 eq "own stand: not held by the shared one" "0 0 0 0" "$(for i in 1 2 3 4; do call web c$i; done | xargs)"
 eq "own stand: four at once" "2" "$(call web c5)"
 
+# --- several servers ---
+run dev k-1; run stage k-2; run dev2 k-3; run any k-4
+for i in 1 2; do agent dev k-1 "k$i"; agent stage k-2 "m$i"; done; agent dev2 k-3 n1; agent any k-4 o1
+addr() { bash "$D/qa-bundle.sh" state set "$tmp/$1/.claude/qa-runs/$2.json" standAddress="$3"; }
+addr dev k-1 192.0.2.10 >/dev/null; addr stage k-2 192.0.2.20 >/dev/null; addr dev2 k-3 192.0.2.10 >/dev/null
+Q="$QA_STAND_QUEUE_DIR"; export QA_STAND_QUEUE_DIR="$tmp/q2"
+eq "two runs on two servers don't wait for each other" "0 0 0 0" "$(for c in 'dev k1' 'dev k2' 'stage m1' 'stage m2'; do call $c; done | xargs)"
+eq "another project on the same server waits" "2" "$(call dev2 n1)"
+eq "status names the server" "2" "$(bash "$D/stand-queue.sh" status | grep -c 'on .*192.0.2.10$')"
+eq "a run with no address waits for everybody" "2" "$(call any o1)"
+stop dev k1; stop dev k2; eq "the same server is free: goes on" "0" "$(call dev2 n1)"
+eq "neighbours are counted per server" "192.0.2.10 1" "$(python3 -I -c 'import json,sys; r=json.loads(open(sys.argv[1]).readlines()[1]); print(r["stand"].split(":")[1], r["neighbours"])' "$tmp/q2/log.jsonl")"
+stop stage m1; stop stage m2; eq "no address: one other batch leaves room for it" "0" "$(call any o1)"
+eq "… and it counts against every server" "0 2" "$(for a in m1 m2; do call stage $a; done | xargs)"
+eq "a name instead of an address is refused" "1" "$(addr dev k-1 dev-host 2>&1 | grep -c 'expected the server')"
+export QA_STAND_QUEUE_DIR="$Q"
+
 # --- an agent that died without a stop event ---
 python3 -I - "$QA_STAND_QUEUE_DIR/preview-7.json" <<'PY'
 import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['on']['c1']['seen']-=1000; json.dump(d,open(p,'w'))
