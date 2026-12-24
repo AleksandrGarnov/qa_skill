@@ -4,7 +4,7 @@
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|next-round|paths|state|state-path|runs|resume|worktree|scratch-merge|worktree-remove ..." >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|next-round|paths|state|state-path|runs|log|resume|worktree|scratch-merge|worktree-remove ..." >&2; exit 2; }
 
 slugify() {
   printf '%s' "$1" \
@@ -314,6 +314,17 @@ PY
         ;;
     esac
     ;;
+  log)
+    # One line for the journal's log, stamped with the real UTC time. A real run typed the times itself and was more
+    # than an hour ahead by the end, so its NOISE windows and the order of events couldn't be trusted.
+    state_file="${2:-}"; text="${*:3}"
+    [ -n "$state_file" ] && [ -n "$text" ] || { echo "usage: qa-bundle.sh log <run-state> <text>" >&2; exit 2; }
+    journal="$(jq -r '.journal // empty' "$state_file" 2>/dev/null)"
+    [ -n "$journal" ] && [ -f "$journal" ] || { echo "LOG-FAIL: $state_file names no journal on disk" >&2; exit 1; }
+    [ -z "$(tail -c 1 "$journal")" ] || echo >> "$journal"
+    printf -- '- %s %s\n' "$(date -u +%Y-%m-%dT%H:%MZ)" "$(tr '\n' ' ' <<< "$text" | sed 's/ *$//')" >> "$journal"
+    echo "LOGGED: $(tail -n 1 "$journal" | cut -c1-120)"
+    ;;
   resume)
     # The whole restart packet for a fresh session, in one call: run-state + paths + the journal's
     # `## Resume here` and `## Left on stand` (never the append-only log — it is evidence, not context).
@@ -446,7 +457,7 @@ PY
     git -C "$repo_dir" worktree remove --force "$wt" && echo "WORKTREE-REMOVED: $wt"
     ;;
   *)
-    echo "unknown command: $cmd (use init|paths|state|state-path|runs|resume|worktree|scratch-merge|worktree-remove)" >&2
+    echo "unknown command: $cmd (use init|paths|state|state-path|runs|log|resume|worktree|scratch-merge|worktree-remove)" >&2
     exit 2
     ;;
 esac

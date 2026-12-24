@@ -242,5 +242,16 @@ sm fa >/dev/null; assert_eq "scratch-merge without another branch -> usage" "2" 
 QA_WORKTREES="$tmp/wts" bash "$QB" worktree-remove "$repo" PAY-1 >/dev/null
 assert_eq "worktree-remove takes the merged one too" "gone" "$([ -d "$mw" ] && echo present || echo gone)"
 
+# --- log: a journal line with the real time ---
+mkdir -p "$tmp/lp/.claude"; bash "$QB" init "$tmp/lp/.claude/test-docs" L-1 l-1-r1 b >/dev/null
+ls_="$(bash "$QB" state-path "$tmp/lp" L-1)"; lj="$tmp/lp/.claude/test-docs/runs/l-1/l-1-r1/journal.md"
+before="$(date -u +%Y-%m-%dT%H:%MZ)"; printf 'no newline at the end' >> "$lj"
+bash "$QB" log "$ls_" "NOISE: 10:00-10:05 | app.log" "$(printf 'two\nlines')" >/dev/null; line="$(tail -n 1 "$lj")"; after="$(date -u +%Y-%m-%dT%H:%MZ)"
+assert_eq "log appends one line of its own" "NOISE: 10:00-10:05 | app.log two lines" "${line#- * }"
+stamp="$(cut -d' ' -f2 <<< "$line")"
+assert_eq "… stamped with the current UTC time" "yes" "$([[ ! "$stamp" < "$before" && ! "$stamp" > "$after" ]] && echo yes || echo "$stamp")"
+bash "$QB" log "$ls_" >/dev/null 2>&1; assert_eq "log without text -> usage" "2" "$?"
+bash "$QB" log "$tmp/none.json" x >/dev/null 2>&1; assert_eq "log without a journal -> 1" "1" "$?"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

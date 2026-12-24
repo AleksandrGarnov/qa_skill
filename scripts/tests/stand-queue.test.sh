@@ -36,6 +36,31 @@ eq "one of two waiting batches got the free place" "1" "$(cat "$tmp/a3.rc" "$tmp
 stop store b1; wait
 eq "the other went on by itself when a batch ended" "0 0" "$(cat "$tmp/a3.rc" "$tmp/a4.rc" | xargs)"
 
+# --- places over the limit, batches without a stand, whose batch it is ---
+Q="$QA_STAND_QUEUE_DIR"; export QA_STAND_QUEUE_DIR="$tmp/q3"
+eq "one run takes both places" "0 0" "$(for a in a1 a2; do call shop $a; done | xargs)"
+eq "another run waits at first" "2" "$(call store b1)"
+eq "after the waiting time it gets one place over the limit" "0" "$(QA_STAND_EXTRA=0 call store b1)"
+eq "its second batch doesn't" "2" "$(QA_STAND_EXTRA=0 call store b2)"
+run third pay-z; agent third pay-z z1; agent shop pay-a r5; agent store ord-b r6
+eq "one extra place per server, not per run" "2" "$(QA_STAND_EXTRA=0 call third z1)"
+eq "nor per kind of batch" "0 2" "$( (call shop r5 qa-reexecutor; QA_STAND_EXTRA=0 call store r6 qa-reexecutor) | xargs)"
+eq "the run that holds the places gets no extra" "2" "$(QA_STAND_EXTRA=0 call shop a3)"
+printf '{"type":"user","message":{"content":"STAND: none\\nbundle: docs/runs/ord-b/ord-b-r1"}}\n' > "$tmp/t/s-store/subagents/agent-b9.jsonl"
+eq "a batch without the stand doesn't wait" "0" "$(call store b9)"
+eq "… and takes no place" "0" "$(grep -c '"b9"' "$tmp/q3/shared.json")"
+sed -i.bak 's/STAND: none/go\\nSTAND: none/' "$tmp/t/s-store/subagents/agent-b9.jsonl"; eq "the mark counts on any line of its own" "0" "$(call store b9)"
+sed -i.bak 's/STAND: none/not STAND: none/' "$tmp/t/s-store/subagents/agent-b9.jsonl"; eq "… not inside a sentence" "2" "$(call store b9)"
+export QA_STAND_QUEUE_DIR="$tmp/q4"; run mix a-old; run mix z-new
+printf '{"type":"user","message":{"content":"bundle: docs/runs/z-new/z-new-r1, helper ../../a-old/a-old-r1/kit/lib.sh"}}\n' > "$tmp/t/s-shop/subagents/agent-mx.jsonl"
+mkdir -p "$tmp/t/s-mix/subagents"; cp "$tmp/t/s-shop/subagents/agent-mx.jsonl" "$tmp/t/s-mix/subagents/"
+call mix mx >/dev/null
+eq "an older run's file in the prompt doesn't make the batch its own" "1" "$(bash "$D/stand-queue.sh" status | grep -c 'on .*z-new-r1')"
+stop mix mx; printf '{"type":"user","message":{"content":"kit docs/runs/a-old/a-old-r1/kit, bundle docs/runs/z-new/z-new-r1"}}\n' > "$tmp/t/s-mix/subagents/agent-mx.jsonl"
+bash "$D/qa-bundle.sh" state set "$tmp/mix/.claude/qa-runs/a-old.json" status=verdict >/dev/null; call mix mx >/dev/null
+eq "a closed run named first doesn't either" "1" "$(bash "$D/stand-queue.sh" status | grep -c 'on .*z-new-r1')"
+export QA_STAND_QUEUE_DIR="$Q"
+
 # --- a run with a stand of its own ---
 bash "$D/qa-bundle.sh" state set "$tmp/web/.claude/qa-runs/own-c.json" standQueue=preview-7 >/dev/null
 eq "own stand: not held by the shared one" "0 0 0 0" "$(for i in 1 2 3 4; do call web c$i; done | xargs)"
