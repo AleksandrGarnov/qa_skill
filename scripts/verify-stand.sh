@@ -4,6 +4,8 @@
 # plus the sidecars; it never touches the network. Fails closed unless, for the current round:
 #   build  - each service has an OK start check and, last, an OK end check on the same build, made after
 #            the last captured artifact;
+#          - a service started with an image id ends with the same one: a rebuilt image is another build
+#            even on the same commit;
 #          - if the build changed after the start: report.json `buildChange` accounts for every passing
 #            item — in `rerunItemIds` (with an artifact captured on the new build) or in `unaffected`
 #            [{itemId, reason}];
@@ -64,6 +66,9 @@ def captured_before(iids, moment):
     return [i for i in iids if i in passed and any(captured.get(r) and captured[r] < moment for r in refs_of(passed[i]))]
 
 # --- build ---
+def other_image(a, b):
+    return bool(a.get('image') and b.get('image') and a['image'] != b['image'])
+
 services = {}
 for r in stand.get('deploy') or []:
     if r.get('round') == rnd:
@@ -84,9 +89,13 @@ for name, recs in services.items():
         fails.append(f'service {name}: the last check is {end.get("phase")}/{end.get("status")} — the round must close with an OK end check')
     elif end.get('build') != start.get('build'):
         fails.append(f'service {name}: started on build {start.get("build")}, ended on {end.get("build")}')
+    elif start.get('image') and not end.get('image'):
+        fails.append(f'service {name}: the start check recorded the image, the end check didn\'t — repeat it with --image')
+    elif other_image(end, start):
+        fails.append(f'service {name}: started on image {start.get("image")}, ended on {end.get("image")}')
     elif end.get('checkedAt', '') < last_capture:
         fails.append(f'service {name}: evidence was captured after the end check ({last_capture}) — repeat the end check')
-    if any(r.get('status') == 'mismatch' or (r.get('status') == 'ok' and r.get('build') != first.get('build'))
+    if any(r.get('status') == 'mismatch' or (r.get('status') == 'ok' and (r.get('build') != first.get('build') or other_image(r, first)))
            for r in recs[starts[0]:]):
         restarted_at = max(restarted_at, start.get('checkedAt', ''))
         if start is first:

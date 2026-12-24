@@ -401,6 +401,18 @@ mstate ""; assert_eq "shared branch recorded, not marked merged -> BLOCK" "2" "$
 mstate "develop@$in_"; assert_eq "merged task -> allow" "0" "$(rc_cwd "git merge develop" "$rm_/.claude/qa-runs/z.json" "$rm_")"
 mstate "develop@$out_"; assert_eq "marked merged but the commit isn't there -> BLOCK" "2" "$(rc_cwd "git merge develop" "$rm_/.claude/qa-runs/z.json" "$rm_")"
 mstate "develop@$in_"; bash "$GATE" --check "$rm_/.claude/qa-runs/z.json" </dev/null >/dev/null 2>&1; assert_eq "merged: --check still reports red gates" "2" "$?"
+# --- a scratch merge can't land the branch without naming it ---
+sr="$tmp/scratch"; mkrepo "$sr" develop; git -C "$sr" checkout -q -b feature/q; git -C "$sr" commit -q --allow-empty -m q
+git -C "$sr" checkout -q develop; git -C "$sr" worktree add -q --detach "$tmp/sw" feature/q; git -C "$sr" worktree add -q --detach "$tmp/so" develop
+assert_eq "push from a detached HEAD holding the QA branch -> BLOCK" "2" "$(rc_cwd "git push origin HEAD:develop" "$tmp/plan.json" "$tmp/sw")"
+assert_eq "same through -C -> BLOCK" "2" "$(rc_cwd "git -C $tmp/sw push origin HEAD:develop" "$tmp/plan.json" "$sr")"
+assert_eq "same through cd -> BLOCK" "2" "$(rc_cwd "cd $tmp/sw && git push origin HEAD:develop" "$tmp/plan.json" "$sr")"
+assert_eq "detached HEAD without the QA branch -> allow" "0" "$(rc_cwd "git push origin HEAD:develop" "$tmp/plan.json" "$tmp/so")"
+git -C "$sr" update-ref refs/remotes/origin/HEAD feature/q
+assert_eq "the branch is already in the default branch -> allow" "0" "$(rc_cwd "git push origin HEAD:develop" "$tmp/plan.json" "$tmp/sw")"
+assert_eq "scratch-merge isn't a git merge -> allow" "0" "$(rc_cwd "qa-bundle.sh scratch-merge . T feature/q develop" "$tmp/plan.json" "$sr")"
+msg="$(printf '{"tool_input":{"command":"git merge feature/q"},"cwd":"%s"}' "$sr" | QA_RUN_STATE="$tmp/plan.json" bash "$GATE" 2>&1)"
+assert_eq "a blocked merge names the test-only way" "yes" "$(grep -q 'scratch-merge <repo>' <<< "$msg" && echo yes)"
 rm -rf "$tmp"
 
 echo "---"; echo "passed: $pass, failed: $fail"

@@ -224,5 +224,23 @@ QA_WORKTREES="$tmp/wts" bash "$QB" worktree-remove "$repo" PAY-1 >/dev/null
 [ -d "$wt" ] && r=present || r=gone
 assert_eq "worktree-remove deletes it" "gone" "$r"
 
+# --- scratch-merge: the task together with other branches, nothing moves in the repo ---
+g() { git -C "$repo" -c user.email=t@t -c user.name=t "$@"; }
+base_br="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
+g checkout -q -b fa; echo a > "$repo/a"; g add a; g commit -qm a
+g checkout -q -b fb "$base_br"; echo b > "$repo/b"; g add b; g commit -qm b
+g checkout -q -b fc "$base_br"; echo c > "$repo/a"; g add a; g commit -qm c; g checkout -q "$base_br"
+sm() { QA_WORKTREES="$tmp/wts" bash "$QB" scratch-merge "$repo" PAY-1 "$@" 2>/dev/null; }
+out="$(sm fa fb)"; rc=$?; mw="$(sed -n 's/^WORKTREE: //p' <<< "$out")"
+assert_eq "scratch-merge -> both branches' files" "0 a b" "$rc $(cat "$mw/a") $(cat "$mw/b")"
+assert_eq "scratch-merge leaves HEAD detached" "HEAD" "$(git -C "$mw" rev-parse --abbrev-ref HEAD)"
+assert_eq "scratch-merge moves no branch" "$(git -C "$repo" rev-parse fa^)" "$(git -C "$repo" rev-parse "$base_br")"
+out="$(sm fa fc)"; rc=$?
+assert_eq "conflict -> exit 1, file named" "1 yes" "$rc $(grep -q 'conflicts in: a' <<< "$out" && echo yes)"
+assert_eq "conflict leaves the worktree clean" "" "$(git -C "$mw" status --porcelain)"
+sm fa >/dev/null; assert_eq "scratch-merge without another branch -> usage" "2" "$?"
+QA_WORKTREES="$tmp/wts" bash "$QB" worktree-remove "$repo" PAY-1 >/dev/null
+assert_eq "worktree-remove takes the merged one too" "gone" "$([ -d "$mw" ] && echo present || echo gone)"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
