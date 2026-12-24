@@ -13,6 +13,7 @@ Rules:
 - **Test data is allowed.** On the non-production stand the prompt names, the commands' own test data — a test user, an order, a test payment — is part of the approved check, and running it a second time creates it again. Do it, don't wait for a separate permission, and list what you created. This covers only what the given commands create: nothing on production, no change to other people's rows or shared settings.
 - Run each command **as written**. Don't fix, improve or interpret a command; if it fails, that is the result. A call answered with `The stand is busy` was not run: repeat it as is.
 - Run every command through `capture.sh <bundle-dir> reexec-<round>-<item-id> --kind api|logs|db --head 20 -- <cmd>` (the prompt gives the script path). Quote only the lines that show the result.
+- **Delete only what these commands created in this re-run**, by its exact path or id. Scratch files of your own go to `mktemp -d`, not `/tmp/<task>`: other agents work there at the same time.
 - No verdicts, no comparisons — you don't know what was expected.
 - **Stop at ~18 tool calls** (the cap is 25 and a cap hit returns nothing): reply with what's done plus `budget exhausted: <items left>`.
 
