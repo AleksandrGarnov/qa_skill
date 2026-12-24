@@ -73,5 +73,9 @@ assert_match "the session is told" "^PRODUCED: $old" "$("$CAP" "$b" p10 -- cat "
 "$CAP" "$b" 'a/../b' -- true >/dev/null 2>&1;         assert_eq "path-like id -> exit 2" "2" "$?"
 "$CAP" "$tmp/nope" x3 -- true >/dev/null 2>&1;        assert_eq "missing bundle -> exit 2" "2" "$?"
 
+# parallel calls: nothing is lost
+mkdir -p "$tmp/par"; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do "$CAP" "$tmp/par" p$i --kind logs -- echo hi >/dev/null 2>&1 & done; wait
+assert_eq "12 parallel artifacts are all registered" "12" "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["artifacts"]))' "$tmp/par/artifacts.json")"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

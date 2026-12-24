@@ -44,8 +44,7 @@ case "$id" in *[!A-Za-z0-9._-]*) echo "capture.sh: artifact id may use only lett
 [ -d "$bundle" ] || { echo "capture.sh: no bundle dir $bundle (run qa-bundle.sh init first)" >&2; exit 2; }
 
 index="$bundle/artifacts.json"
-[ -f "$index" ] || printf '{\n  "artifacts": []\n}\n' > "$index"
-if python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); sys.exit(0 if any(x.get("id")==sys.argv[2] for x in a.get("artifacts",[])) else 1)' "$index" "$id"; then
+if [ -f "$index" ] && python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); sys.exit(0 if any(x.get("id")==sys.argv[2] for x in a.get("artifacts",[])) else 1)' "$index" "$id"; then
   echo "capture.sh: artifact '$id' already exists in $index — evidence is never overwritten; use a new id (e.g. $id-r2)" >&2
   exit 2
 fi
@@ -61,7 +60,7 @@ lines="$(wc -l < "$out" | tr -d ' ')"
 bytes="$(wc -c < "$out" | tr -d ' ')"
 
 python3 -I - "$index" "$id" "$out" "$kind" "$rc" "$bytes" "$*" "$@" <<'PY' || { echo "capture.sh: could not register the artifact in $index" >&2; exit 2; }
-import json, sys, os, tempfile, datetime, glob, shlex, subprocess
+import fcntl, json, sys, os, tempfile, datetime, glob, shlex, subprocess
 VIEWERS = {'cat', 'head', 'tail', 'grep', 'egrep', 'rg', 'jq', 'sed', 'awk', 'cut', 'sort'}
 NEUTRAL = {'echo', 'printf', 'true', ':'}
 
@@ -113,7 +112,8 @@ def stamp(t):
     return t.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 index, aid, path, kind, rc, size, cmd = sys.argv[1:8]
-data = json.load(open(index, encoding='utf-8'))
+fcntl.flock(os.open(os.path.dirname(os.path.abspath(index)), os.O_RDONLY), fcntl.LOCK_EX)   # parallel calls write this file; held until exit
+data = json.load(open(index, encoding='utf-8')) if os.path.exists(index) else {'artifacts': []}
 now = datetime.datetime.now(datetime.timezone.utc)
 produced = [os.path.getmtime(f) for f in saved_files(sys.argv[8:]) if not tracked(f)]
 extra = {}
