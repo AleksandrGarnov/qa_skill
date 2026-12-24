@@ -15,7 +15,8 @@
 # Which stand: runs wait for each other only on the same server, `standAddress=<its IP>` in the run-state
 # (`qa-bundle.sh state set <run-state> standAddress=<ip>`). An address, not a name: two projects on one server must
 # meet here. A run without one could be on any server, so it waits for everybody and everybody for it.
-# `standQueue=<name>` is for a stand no other project uses.
+# `standQueue=<name>` is for a stand no other project uses. The address is stronger than the name: runs on one server
+# see each other in any queue, and with company there the shared stand's limits apply to the named queue too.
 # Any error lets the call through: the queue saves time, it isn't a gate.
 #
 # Usage: stand-queue.sh hook      # PreToolUse / SubagentStop event JSON on stdin (hooks/hooks.json)
@@ -50,7 +51,9 @@ class Queue:
     def __init__(self, name):
         self.path = os.path.join(root, name + '.json')
     def __enter__(self):
-        self.lock = open(self.path + '.lock', 'w')
+        self.all = open(os.path.join(root, 'all.lock'), 'w')      # places are counted across the queues
+        fcntl.flock(self.all, fcntl.LOCK_EX)
+        self.lock = open(self.path + '.lock', 'w')                 # older versions of the plugin take only this one
         fcntl.flock(self.lock, fcntl.LOCK_EX)
         d, now = load(self.path), time.time()
         self.on = {k: v for k, v in (d.get('on') or {}).items() if now - v['seen'] < SILENT}
@@ -60,12 +63,20 @@ class Queue:
         tmp = self.path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump({'on': self.on, 'wait': self.wait}, f)
-        os.replace(tmp, self.path); self.lock.close()
+        os.replace(tmp, self.path); self.lock.close(); self.all.close()
 
 def meet(a, b):
     """Can these two load the same server? An unknown address can be any."""
     a, b = a.get('address'), b.get('address')
     return not a or not b or a == b
+
+def elsewhere(name, me):
+    """(working, waiting) on the same server in the other queues."""
+    now, out = time.time(), []
+    for group, ttl in (('on', SILENT), ('wait', GONE)):
+        out.append({k: v for n in names() if n != name for k, v in (load(os.path.join(root, n + '.json')).get(group) or {}).items()
+                    if me['address'] and v.get('address') == me['address'] and now - v['seen'] < ttl})
+    return out
 
 def names():
     return sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(root, '*.json')))
@@ -133,14 +144,14 @@ def hook():
         with Queue(n) as q:
             if agent in q.on:
                 q.on[agent].update(seen=time.time(), calls=q.on[agent]['calls'] + 1,
-                                   neighbours=max(q.on[agent]['neighbours'], sum(meet(v, q.on[agent]) for v in q.on.values()) - 1))
+                                   neighbours=max(q.on[agent]['neighbours'], sum(meet(v, q.on[agent]) for v in q.on.values()) - 1 + len(elsewhere(n, q.on[agent])[0])))
                 return 0
     who = run_of(e, agent)
     if who is None:
         return 0
     run, name, address = who
     patience = float(os.environ.get('QA_STAND_EXTRA') or 180)
-    limit, until = LIMITS[name == SHARED][kind], time.time() + float(os.environ.get('QA_STAND_WAIT') or 540)
+    until = time.time() + float(os.environ.get('QA_STAND_WAIT') or 540)
     while True:
         with Queue(name) as q:
             now = time.time()
@@ -148,16 +159,20 @@ def hook():
                 return 0
             me = q.wait.setdefault(agent, {'run': run, 'type': kind, 'since': now, 'address': address})
             me['seen'] = now
-            busy = [v for v in q.on.values() if v['type'] == kind and meet(v, me)]
+            on, wait = elsewhere(name, me)
+            shared = name == SHARED or any(v['run'] != run for v in [*on.values(), *wait.values()])
+            limit = LIMITS[shared][kind]
+            on = [v for v in q.on.values() if meet(v, me)] + list(on.values())
+            wait = {**wait, **{k: v for k, v in q.wait.items() if meet(v, me)}}
+            busy = [v for v in on if v['type'] == kind]
             held = lambda v: sum(b['run'] == v['run'] for b in busy)
-            first = min((k for k, v in q.wait.items() if v['type'] == kind and meet(v, me)), key=lambda k: (held(q.wait[k]), q.wait[k]['since']))
-            extra = (len(busy) == limit and name == SHARED and held(me) == 0 and now - me['since'] >= patience
-                     and not any(v.get('extra') and meet(v, me) for v in q.on.values()))
+            first = min((k for k, v in wait.items() if v['type'] == kind), key=lambda k: (held(wait[k]), wait[k]['since']))
+            extra = (len(busy) >= limit and shared and held(me) == 0 and now - me['since'] >= patience
+                     and not any(v.get('extra') for v in on))
             if (len(busy) < limit or extra) and first == agent:
                 del q.wait[agent]
-                near = sum(meet(v, me) for v in q.on.values())
                 q.on[agent] = {'run': run, 'type': kind, 'since': now, 'seen': now, 'calls': 1, 'address': address,
-                               'waited': int(now - me['since']), 'neighbours': near, 'extra': extra}
+                               'waited': int(now - me['since']), 'neighbours': len(on), 'extra': extra}
                 return 0
             others = ', '.join(sorted({v['run'] for v in busy}))
             if now >= until:
