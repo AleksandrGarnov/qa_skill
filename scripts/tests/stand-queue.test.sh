@@ -83,6 +83,19 @@ eq "… and it counts against every server" "0 2" "$(for a in m1 m2; do call sta
 eq "a name instead of an address is refused" "1" "$(addr dev k-1 dev-host 2>&1 | grep -c 'expected the server')"
 export QA_STAND_QUEUE_DIR="$Q"
 
+# --- the same server in a queue of its own name ---
+export QA_STAND_QUEUE_DIR="$tmp/q5"; run own m-1; run oth m-2; for i in 1 2 3 4 5; do agent own m-1 "w$i"; done; for i in 1 2 3; do agent oth m-2 "v$i"; done
+addr own m-1 192.0.2.30 >/dev/null; addr oth m-2 192.0.2.30 >/dev/null
+bash "$D/qa-bundle.sh" state set "$tmp/own/.claude/qa-runs/m-1.json" standQueue=mine >/dev/null
+eq "alone on its server: four at once" "0 0 0 0" "$(for i in 1 2 3 4; do call own w$i; done | xargs)"
+eq "another run on that server sees them" "2" "$(call oth v1)"
+eq "… and still gets its extra place" "0" "$(QA_STAND_EXTRA=0 call oth v1)"
+eq "with company the named queue has the shared limit" "2" "$(stop own w1; call own w5)"
+stop own w2; stop own w3; stop own w4
+eq "a place given back is counted across the queues" "0 2" "$(for a in 'own w5' 'oth v2'; do call $a; done | xargs)"
+eq "neighbours are counted across the queues" "4" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["on"]["v1"]["neighbours"])' "$tmp/q5/shared.json")"
+export QA_STAND_QUEUE_DIR="$Q"
+
 # --- an agent that died without a stop event ---
 python3 -I - "$QA_STAND_QUEUE_DIR/preview-7.json" <<'PY'
 import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['on']['c1']['seen']-=1000; json.dump(d,open(p,'w'))

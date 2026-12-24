@@ -17,4 +17,7 @@ bash "$S" "$tmp/nope" auth a=b 2>/dev/null; assert_eq "no bundle -> exit 2" 2 "$
 echo '{broken' > "$tmp/gates/stand.json"
 bash "$S" "$tmp" auth a=b 2>/dev/null; assert_eq "broken file -> exit 2" 2 "$?"
 assert_eq "broken file is not overwritten" "{broken" "$(cat "$tmp/gates/stand.json")"
+# parallel calls: nothing is lost
+mkdir -p "$tmp/par"; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do bash "$S" "$tmp/par" auth role=r$i & done; wait
+assert_eq "12 parallel records are all kept" "12" "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["auth"]))' "$tmp/par/gates/stand.json")"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

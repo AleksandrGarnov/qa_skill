@@ -267,8 +267,9 @@ PY
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
         shift 3
         python3 -I - "$state_file" "$@" <<'PY'
-import ipaddress, json, os, subprocess, sys, time
+import fcntl, ipaddress, json, os, subprocess, sys, time
 path, pairs = sys.argv[1], sys.argv[2:]
+fcntl.flock(os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY), fcntl.LOCK_EX)   # parallel calls write this file; held until exit
 state = json.load(open(path, encoding='utf-8'))
 for pair in pairs:
     key, eq, value = pair.partition('=')

@@ -13,8 +13,9 @@ shift 2
 mkdir -p "$bundle/gates" || exit 2
 
 python3 -I - "$bundle/gates/stand.json" "$kind" "$@" <<'PY'
-import datetime, json, os, sys, tempfile
+import datetime, fcntl, json, os, sys, tempfile
 path, kind, pairs = sys.argv[1], sys.argv[2], sys.argv[3:]
+fcntl.flock(os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY), fcntl.LOCK_EX)   # parallel calls write this file; held until exit
 data = {'deploy': [], 'auth': []}
 if os.path.exists(path):
     try:
