@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.80.1] - 2026-12-24
+
+### Changed
+- **A re-test says early when a NO-GO is nearly certain.** If major bugs of the previous round look untouched by the
+  fix, the run says so in one line right after recon and carries on with the full check. It doesn't wait for an
+  answer; you can stop it if the full round isn't worth it yet.
+
+### Fixed
+- **Green gates no longer say "merge allowed" on a NO-GO.** `finalize-gate.sh --check` now says that the report is
+  complete but the verdict is NO-GO, so don't merge. What is blocked hasn't changed.
+
 ## [2.80.0] - 2026-12-23
 
 ### Added

@@ -238,7 +238,10 @@ check_state() {
     block "the verdict of this QA run is NO-GO — fix the findings and re-test (pushing fixes to '${state_branch:-the branch}' is allowed). Merging anyway is the user's decision: they do it themselves, in their own terminal or on GitHub"
   fi
 
-  echo "✅ QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${history:+ · HISTORY-OK}${freeze:+ · FREEZE-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — merge allowed." >&2
+  # Green gates mean the report is complete; whether the branch may land is the verdict's call.
+  local mark="✅" outcome="merge allowed"
+  [[ "$(verdict_of "$report_json" "$report")" == NO* ]] && { mark="⛔"; outcome="the report is complete, but the verdict is NO-GO: don't merge"; }
+  echo "$mark QA gates green (CONTEXT-OK · REPORT-OK · COVERAGE-OK${surfaces:+ · GAP-OK}${knowledge:+ · LEARNED-OK}${journal:+ · JOURNAL-OK}${stand:+ · STAND-OK}${finish:+ · VERDICT-OK}${history:+ · HISTORY-OK}${freeze:+ · FREEZE-OK}${manifest_json:+ · SIDECARS-OK · EVIDENCE-OK}) — $outcome." >&2
   exit 0
 }
 
