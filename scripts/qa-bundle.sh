@@ -4,7 +4,7 @@
 set -uo pipefail
 
 cmd="${1:-}"
-[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|next-round|paths|state|state-path|runs|resume|worktree|worktree-remove ..." >&2; exit 2; }
+[ -n "$cmd" ] || { echo "usage: qa-bundle.sh init|next-round|paths|state|state-path|runs|resume|worktree|scratch-merge|worktree-remove ..." >&2; exit 2; }
 
 slugify() {
   printf '%s' "$1" \
@@ -410,16 +410,43 @@ PY
     fi
     printf 'WORKTREE: %s\n' "$wt"
     ;;
+  scratch-merge)
+    # The task's commit merged with other branches, for running tests on the result: always a detached worktree of
+    # its own, no branch moves and nothing is pushed, so it needs no verdict (finalize-gate.sh guards the push).
+    repo_dir="${2:-}"; task_id="${3:-}"; commit="${4:-}"
+    [ $# -ge 5 ] || { echo "usage: qa-bundle.sh scratch-merge <repo-dir> <task-id> <commit> <branch>..." >&2; exit 2; }
+    shift 4
+    base="${QA_WORKTREES:-${TMPDIR:-/tmp}/qa-worktrees}"
+    wt="${base%/}/$(basename "$(cd "$repo_dir" && pwd)")-$(slugify "$task_id")-merged"
+    mkdir -p "$base" || exit 1
+    if [ -d "$wt" ]; then
+      git -C "$wt" checkout -q --detach "$commit" || exit 1
+    else
+      git -C "$repo_dir" worktree add -q --detach "$wt" "$commit" || exit 1
+    fi
+    for other in "$@"; do
+      git -C "$wt" -c user.name=qa -c user.email=qa@localhost -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+        merge -q --no-edit --no-ff "$other" >&2 && continue
+      conflicts="$(git -C "$wt" diff --name-only --diff-filter=U | tr '\n' ' ')"
+      git -C "$wt" merge --abort 2>/dev/null
+      echo "SCRATCH-MERGE-FAILED: $other${conflicts:+ conflicts in: $conflicts}"
+      exit 1
+    done
+    printf 'WORKTREE: %s\nMERGED: %s = %s + %s\n' "$wt" "$(git -C "$wt" rev-parse --short HEAD)" "$commit" "$*"
+    ;;
   worktree-remove)
     repo_dir="${2:-}"; task_id="${3:-}"
     [ -n "$repo_dir" ] && [ -n "$task_id" ] || { echo "usage: qa-bundle.sh worktree-remove <repo-dir> <task-id>" >&2; exit 2; }
     base="${QA_WORKTREES:-${TMPDIR:-/tmp}/qa-worktrees}"
     wt="${base%/}/$(basename "$(cd "$repo_dir" && pwd)")-$(slugify "$task_id")"
+    if [ -d "$wt-merged" ]; then
+      git -C "$repo_dir" worktree remove --force "$wt-merged" && echo "WORKTREE-REMOVED: $wt-merged"
+    fi
     [ -d "$wt" ] || { echo "WORKTREE-NONE: $wt"; exit 0; }
     git -C "$repo_dir" worktree remove --force "$wt" && echo "WORKTREE-REMOVED: $wt"
     ;;
   *)
-    echo "unknown command: $cmd (use init|paths|state|state-path|runs|resume|worktree|worktree-remove)" >&2
+    echo "unknown command: $cmd (use init|paths|state|state-path|runs|resume|worktree|scratch-merge|worktree-remove)" >&2
     exit 2
     ;;
 esac

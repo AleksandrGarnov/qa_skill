@@ -43,6 +43,9 @@
 #     "gates": {"context":"pending|green|red", ...}
 #   }
 #
+# A push from a detached HEAD that contains the QA branch counts as this run's: that is how a test merge
+# (qa-bundle.sh scratch-merge) would land without naming the branch.
+#
 # A complete report isn't permission: with green gates and a NO-GO verdict, taking the branch into another one
 # (git merge, gh pr merge, push HEAD:<other>) is blocked; pushing fixes to the branch itself is not.
 #
@@ -109,6 +112,22 @@ lands_branch() {   # <qa-branch> <current-branch>
   return 1
 }
 
+# A push from a detached HEAD that already contains the QA branch (a scratch merge) names no branch, yet lands it.
+pushes_detached() {   # <qa-branch> <dir>
+  grep -qE '[[:space:]]push([^[:alnum:]-]|$)' <<< "$cmd" || return 1
+  local d ref
+  while IFS= read -r d; do
+    d="${d#[\"\']}"; d="${d%[\"\']}"
+    case "$d" in /*) ;; *) d="${cwd:-$PWD}/$d" ;; esac
+    [ "$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "HEAD" ] || continue
+    for ref in "refs/heads/$1" "refs/remotes/origin/$1"; do
+      git -C "$d" merge-base --is-ancestor "$ref" refs/remotes/origin/HEAD 2>/dev/null && continue   # already in the default branch
+      git -C "$d" merge-base --is-ancestor "$ref" HEAD 2>/dev/null && return 0
+    done
+  done < <(printf '%s\n' "$2"; grep -oE '(^|[;&|[:space:]])cd[[:space:]]+[^;&|[:space:]]+' <<< "$cmd" | sed -E 's/.*cd[[:space:]]+//')
+  return 1
+}
+
 check_state() {
   local state="$1"
   manifest="$(jq -r '.manifestMd // .manifest // empty' "$state" 2>/dev/null || true)"
@@ -144,7 +163,7 @@ check_state() {
     exit 0
   fi
   if [ -z "$check" ] && [ -n "$state_branch" ] && [ -n "$cur_branch" ] && [ "$cur_branch" != "$state_branch" ] \
-     && ! grep -qF "$state_branch" <<< "$cmd"; then
+     && ! grep -qF "$state_branch" <<< "$cmd" && ! pushes_detached "$state_branch" "$repo_dir"; then
     exit 0   # operating on a different branch than this QA run — not our concern
   fi
 
@@ -159,6 +178,11 @@ check_state() {
   fi
 
   block() { echo "⛔ $([ -n "$check" ] && echo "QA GATES RED" || echo "MERGE BLOCKED by QA gate"): $*" >&2; echo "   (QA run: $state)" >&2; exit 2; }
+
+  # The way out for "see the two branches work together": a merge nobody can push by accident.
+  if [ -z "$check" ] && grep -qE '[[:space:]]merge([^[:alnum:]-]|$)' <<< "$cmd" && ! grep -qE "$gh_pr_merge" <<< "$cmd"; then
+    trap '[ "$?" -eq 2 ] && echo "   Only testing the branches together? $here/qa-bundle.sh scratch-merge <repo> <task> <commit> <branch>... does it in a throwaway worktree" >&2' EXIT
+  fi
 
   [ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"
   [ -n "$report" ] && [ -f "$report" ] || block "QA run on branch '${state_branch:-?}' has no test report yet (you are on '${cur_branch:-?}') — finish it, or clear $state if that run was abandoned"
