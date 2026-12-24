@@ -47,6 +47,9 @@ cat > "$tmp/rep_full.md" <<'MD'
 | 3 | payout | admin UI approve #5515 | pass | observed-data | R1 | paid |
 MD
 assert_eq "all approved items accounted -> exit 0" "0" "$(rc "$tmp/manifest.md" "$tmp/rep_full.md")"
+assert_eq "--checklist needs no report" "0" "$(rc --checklist "$tmp/manifest.md")"
+sed 's/invariant: refund credits back/as in the code returns/' "$tmp/manifest.md" > "$tmp/man_self.md"
+assert_eq "--checklist: the code as its own oracle -> exit 1" "1" "$(rc --checklist "$tmp/man_self.md")"
 
 # Report where item 3 is present but 'not executed' -> FAIL (1, a skip)
 cat > "$tmp/rep_notrun.md" <<'MD'

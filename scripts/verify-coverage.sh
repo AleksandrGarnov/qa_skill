@@ -24,13 +24,15 @@
 #   and was ceremony. The per-item Technique TAG (#4) stays enforced.)
 #
 # Usage: verify-coverage.sh <manifest.md> <report.md>
-# Output: COVERAGE-OK (exit 0) or a list of violations (exit 1).
+#        verify-coverage.sh --checklist <manifest.md>   # before the freeze: journeys, oracles, techniques; no report yet
+# Output: COVERAGE-OK / CHECKLIST-OK (exit 0) or a list of violations (exit 1).
 set -uo pipefail
 
-man="${1:?usage: verify-coverage.sh <manifest.md> <report.md>}"
-rep="${2:?usage: verify-coverage.sh <manifest.md> <report.md>}"
+only=0; [ "${1:-}" = "--checklist" ] && { only=1; shift; }
+man="${1:?usage: verify-coverage.sh <manifest.md> <report.md> | --checklist <manifest.md>}"
+[ "$only" -eq 1 ] || rep="${2:?usage: verify-coverage.sh <manifest.md> <report.md>}"
 [ -f "$man" ] || { echo "MANIFEST-MISSING: $man"; exit 1; }
-[ -f "$rep" ] || { echo "REPORT-MISSING: $rep"; exit 1; }
+[ "$only" -eq 1 ] || [ -f "$rep" ] || { echo "REPORT-MISSING: $rep"; exit 1; }
 
 # Localizable results-section heading (EN + RU default; override via env, e.g.
 # QA_RE_RESULTS='Checklist results|Ergebnisse'). Byte-safe — no Cyrillic char classes.
@@ -148,6 +150,11 @@ done < "$tmp/items"
 # with weak assurance. The per-item Technique TAG above stays enforced; whether each technique covered
 # enough of its space (rules/transitions/classes) is judged at the step-6.5 review. See
 # test-design-techniques.md.
+
+if [ "$only" -eq 1 ]; then
+  [ "$viol" -eq 0 ] && { echo "CHECKLIST-OK: ${napproved:-0} item(s), each with a journey, an expected source and a technique"; exit 0; }
+  echo "---"; echo "$viol checklist violation(s)"; exit 1
+fi
 
 # --- report results: ID -> terminal status (## Checklist results; columns by header) ---
 awk -v R="$RESULTS_RE" '
