@@ -351,6 +351,10 @@ assert_eq "NO-GO: pushing fixes to the branch -> allow" "0" "$(rc_cwd "git push 
 assert_eq "NO-GO: push HEAD to the same branch -> allow" "0" "$(rc_cwd "git push origin HEAD:refs/heads/feature/A" "$ng" "$repoA")"
 assert_eq "NO-GO: base branch merged into it -> allow" "0" "$(rc_cwd "git merge origin/main" "$ng" "$repoA")"
 bash "$GATE" --check "$ng" </dev/null >/dev/null 2>&1; assert_eq "NO-GO: --check looks at the gates only" "0" "$?"
+says() { bash "$GATE" --check "$1" </dev/null 2>&1 | grep -c "$2"; }
+assert_eq "NO-GO: --check doesn't say merge allowed" "0" "$(says "$ng" "merge allowed")"
+assert_eq "NO-GO: --check says don't merge" "1" "$(says "$ng" "verdict is NO-GO: don't merge")"
+assert_eq "GO: --check says merge allowed" "1" "$(says "$(nogo '"GO"')" "merge allowed")"
 assert_eq "verdict as an object" "2" "$(rc_cwd "git merge feature/A" "$(nogo '{"value":"NO_GO"}')" "$repoB")"
 assert_eq "GO with deferrals -> allow" "0" "$(rc_cwd "git merge feature/A" "$(nogo '"GO with deferrals (R1 was NO-GO)"')" "$repoB")"
 jq --arg f "$tmp/finish.json" '.finish=$f' "$(nogo '"GO with deferrals"')" > "$tmp/state_vd.json"
