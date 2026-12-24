@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.85.0] - 2026-12-24
+
+### Changed
+- **A run that is alone on a shared server gets three batches at once** instead of two, and goes back to two as its
+  batches end when another run comes. A big run with nobody else around had two batches working and nine waiting.
+- **In a re-test the developer's last reply is read whole before the checklist is frozen**, when there is one. Recon saves
+  it word for word, and each claim gets an item. A real run worked from excerpts and found missing checks only when
+  the user asked.
+
+### Fixed
+- **The stand gate doesn't ask for a login nothing ran as.** A login needed only by a `blocked` item kept the gate red
+  with no honest way to close it.
+
 ## [2.84.1] - 2026-12-24
 
 ### Fixed

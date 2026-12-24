@@ -10,7 +10,7 @@
 #            item — in `rerunItemIds` (with an artifact captured on the new build) or in `unaffected`
 #            [{itemId, reason}];
 #   login  - every manifest item names its `authRole` (a name, a list of names, or "none" = anonymous) and
-#            each one has an OK start probe;
+#            each one has an OK start probe (a login only `blocked` items need isn't asked for: nothing ran as it);
 #          - passing `api-response` rows carry `httpStatus` (number or list; for an item with several logins
 #            an object {role: number or list}), and one role's codes aren't ALL
 #            4xx — a dead login passes every "must be refused" item. A role that is only ever refused by
@@ -49,12 +49,14 @@ fails = []
 captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts}
 last_capture = max(captured.values(), default='')
 items = {str(i.get('id')): i for i in manifest.get('items') or []}
-passed = {}
+passed, blocked = {}, set()
 for r in report.get('results') or []:
     if str(r.get('round') or rnd) != rnd:
         continue   # carried over from an earlier round, which had its own checks
     iid = str(r.get('itemId'))
-    passed.pop(iid, None)
+    passed.pop(iid, None); blocked.discard(iid)
+    if str(r.get('result', '')).strip().lower().startswith('blocked'):
+        blocked.add(iid)
     if str(r.get('result', '')).strip().lower() == 'pass':
         passed[iid] = r
 
@@ -122,7 +124,7 @@ for iid, item in items.items():
         fails.append(f'item {iid}: no authRole in manifest.json (the login it runs as, or "none")')
         continue
     item['_roles'] = [n for n in dict.fromkeys(names) if n.lower() != 'none']
-    for role in item['_roles']:
+    for role in item['_roles'] if iid not in blocked else []:
         roles.setdefault(role, []).append(iid)
 for role, ids in roles.items():
     start = [p for p in probes if p.get('role') == role and p.get('phase') == 'start']

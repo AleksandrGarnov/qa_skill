@@ -58,6 +58,9 @@ check "image changed, reasoned unaffected" 0 "$IM $D[1:]=[dict(dep('start',12),i
 # login
 check "item without authRole" 1 "del manifest['items'][0]['authRole']" "no authRole"
 check "role never probed" 1 "stand['auth']=[]" "no OK login probe"
+check "a login only a blocked item needs isn't asked for" 0 "manifest['items'].append({'id':'3','authRole':'admin'}); report['results'].append(dict(itemId='3',result='blocked',round='R1'))"
+check "… but is, when another item ran as it" 1 "manifest['items']+=[{'id':'3','authRole':'admin'},{'id':'4','authRole':'admin'}]; report['results']+=[dict(itemId='3',result='blocked',round='R1'),dict(itemId='4',result='fail',round='R1')]" "role admin: no OK login probe"
+check "… and when the item has no result at all" 1 "manifest['items'].append({'id':'3','authRole':'admin'})" "role admin: no OK login probe"
 check "probe failed last" 1 "stand['auth'].append(auth(2,status='fail'))" "no OK login probe"
 check "anonymous-only items need no probe" 0 "stand['auth']=[]; [i.update(authRole='none') for i in manifest['items']]; report['results'][0]['httpStatus']=401"
 check "every pass is 4xx -> dead login suspected" 1 "report['results'][0]['httpStatus']=[401,422]" "every passing API answer is 4xx"

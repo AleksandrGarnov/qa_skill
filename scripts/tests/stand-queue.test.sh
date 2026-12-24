@@ -96,6 +96,15 @@ eq "a place given back is counted across the queues" "0 2" "$(for a in 'own w5' 
 eq "neighbours are counted across the queues" "4" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["on"]["v1"]["neighbours"])' "$tmp/q5/shared.json")"
 export QA_STAND_QUEUE_DIR="$Q"
 
+# --- a run that is alone on a shared stand ---
+export QA_STAND_QUEUE_DIR="$tmp/q6"
+eq "alone: three at once, not four" "0 0 0 2" "$(for a in a1 a2 a3 a4; do call shop $a; done | xargs)"
+eq "alone: still one blind re-run" "0 2" "$( (call shop r7 qa-reexecutor; call shop r8 qa-reexecutor) | xargs)"
+eq "another run comes: it waits" "2" "$(call store b1)"
+stop shop a1; eq "… the first run goes back to two" "2" "$(call shop a4)"
+stop shop a2; eq "… and the newcomer gets the next place" "0" "$(call store b1)"
+export QA_STAND_QUEUE_DIR="$Q"
+
 # --- an agent that died without a stop event ---
 python3 -I - "$QA_STAND_QUEUE_DIR/preview-7.json" <<'PY'
 import json,sys; p=sys.argv[1]; d=json.load(open(p)); d['on']['c1']['seen']-=1000; json.dump(d,open(p,'w'))
