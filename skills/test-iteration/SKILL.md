@@ -82,6 +82,7 @@ Every turn re-sends the whole session, so cost grows with *turns × context*, no
   "${CLAUDE_PLUGIN_ROOT}/scripts/capture.sh" "$bundle_dir" api-R1-7 --kind api --grep '"status"|"balance"' -- bash -c 'curl -s … '
   ```
   `--grep` (or `--head N`) picks what's printed; the evidence stays whole on disk. In the browser, read state with a targeted `javascript_tool`/`find` extraction, not a full-page text dump or a screenshot; take a screenshot only when the check is visual, and save it under `artifacts/screenshots/`. Subagents follow the same rule.
+- **A command that reads a stand's logs, or a new script that goes over ssh, gets a time limit:** `capture.sh … --timeout 60` (seconds; the partial output is kept, exit 124). Read a log from its end by size (`tail -c 20000000 <file> | …`), not by lines and not through a process of the app: records can be huge. Don't chain such a command with others that don't need it — they wait for it too. Why: in a real run a log script hung, and the call it was in stood still until its 90-second limit.
 - **Resume reads the packet, not the past:** every session starts from `qa-bundle.sh resume` (see *Start*) and opens the manifest/report only for the items the next step touches. Don't re-read references or past outputs the next step doesn't need.
 
 ## Start — which phase you're in

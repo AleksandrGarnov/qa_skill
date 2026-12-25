@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.88.0] - 2026-12-25
+
+### Added
+- **A time limit for a check**: `capture.sh --timeout <seconds>` stops a hung command and everything it started (exit
+  124), keeps and registers what it printed, and works on macOS, which has no `timeout`. Reading a stand's logs and new
+  scripts over ssh now go with a limit: in a real run a log script hung and the call around it stood still for 90 seconds.
+
 ## [2.87.0] - 2026-12-25
 
 ### Changed

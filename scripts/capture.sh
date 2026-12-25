@@ -5,11 +5,13 @@
 # read once is paid for again on every later turn of the run. The evidence still has to exist in full
 # (report.json references it by artifactRef), but the model only needs the lines that prove the claim.
 #
-# Usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] -- <command...>
+# Usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] [--timeout SECONDS] -- <command...>
 #   --kind   api | logs | db | page | notes (default notes) — subfolder under <bundle>/artifacts/
 #   --head   lines to print (default 30); with --grep, the cap on matching lines printed
 #   --grep   print only lines matching this extended regex (plus the match count)
 #   --width  max characters printed per line (default 400) — one-line JSON bodies stay readable
+#   --timeout  stop the command and everything it started after this many seconds: exit 124, what it printed is kept
+#            and registered (macOS has no `timeout`)
 #   --base   the output comes from a build WITHOUT the change (this commit), taken to compare with: the stand gate
 #            doesn't date the round by it, and it can't carry a pass on its own
 # For pipes or redirects, pass a shell: -- bash -c 'curl -s … | jq .'
@@ -23,18 +25,19 @@
 # Exit: the command's own exit code; 2 on a usage error or an artifact id that already exists.
 set -uo pipefail
 
-usage() { echo "usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] -- <command...>" >&2; exit 2; }
+usage() { echo "usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] [--timeout SECONDS] -- <command...>" >&2; exit 2; }
 
 bundle="${1:-}"; id="${2:-}"
 [ -n "$bundle" ] && [ -n "$id" ] || usage
 shift 2
-kind="notes"; head_n=30; pattern=""; width=400; base=""
+kind="notes"; head_n=30; pattern=""; width=400; base=""; limit=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --kind)  kind="${2:-}"; shift 2 ;;
     --head)  head_n="${2:-}"; shift 2 ;;
     --grep)  pattern="${2:-}"; shift 2 ;;
     --width) width="${2:-}"; shift 2 ;;
+    --timeout) limit="${2:-}"; shift 2 ;;
     --base)  base="${2:-}"; [[ "$base" =~ ^[0-9a-f]{7,40}$ ]] || { echo "capture.sh: --base needs the commit the compared build was made from (7-40 hex digits)" >&2; exit 2; }; shift 2 ;;
     --) shift; break ;;
     *) usage ;;
@@ -43,6 +46,7 @@ done
 [ $# -gt 0 ] || usage
 case "$kind" in api|logs|db|page|notes) ;; *) echo "capture.sh: --kind must be api|logs|db|page|notes" >&2; exit 2 ;; esac
 case "$head_n$width" in *[!0-9]*) echo "capture.sh: --head/--width must be numbers" >&2; exit 2 ;; esac
+case "$limit" in ""|*[!0-9]*) echo "capture.sh: --timeout must be whole seconds" >&2; exit 2 ;; esac
 case "$id" in *[!A-Za-z0-9._-]*) echo "capture.sh: artifact id may use only letters, digits, . _ -" >&2; exit 2 ;; esac
 [ -d "$bundle" ] || { echo "capture.sh: no bundle dir $bundle (run qa-bundle.sh init first)" >&2; exit 2; }
 
@@ -55,8 +59,29 @@ fi
 dir="$bundle/artifacts/$kind"
 mkdir -p "$dir" || exit 2
 out="$dir/$id.txt"
-"$@" > "$out" 2>&1
+if [ "$limit" -gt 0 ]; then
+  # its own process group, so a hung ssh or a child of the script goes too
+  python3 -I -c '
+import os, signal, subprocess, sys
+try:
+    p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+except OSError as e:
+    print(e, file=sys.stderr); sys.exit(127)
+def stop(*_):
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except OSError: pass
+for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(s, lambda n, _: (stop(), sys.exit(128 + n)))
+try:
+    rc = p.wait(int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    stop(); p.wait(); sys.exit(124)
+sys.exit(rc if rc >= 0 else 128 - rc)' "$limit" "$@" > "$out" 2>&1
+else
+  "$@" > "$out" 2>&1
+fi
 rc=$?
+if [ "$limit" -gt 0 ] && [ "$rc" = 124 ]; then echo "TIMED OUT: stopped after ${limit} s — the output is partial, not evidence of an absence"; fi
 
 lines="$(wc -l < "$out" | tr -d ' ')"
 [ -s "$out" ] && [ -n "$(tail -c1 "$out")" ] && lines=$((lines+1))   # count a last line without newline

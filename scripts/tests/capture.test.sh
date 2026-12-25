@@ -79,6 +79,17 @@ assert_eq "… no temporary file left" "0" "$(find "$b" -maxdepth 1 -name 'tmp*'
 assert_eq "--base is recorded" "abc1234" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["base"])' "$b/artifacts.json")"
 "$CAP" "$b" base-2 --base develop -- echo x >/dev/null 2>&1; assert_eq "--base needs a commit, not a branch -> exit 2" "2" "$?"
 
+# time limit
+t0=$(date +%s); o1="$("$CAP" "$b" slow-1 --timeout 1 -- bash -c 'echo part; sleep 47 & sleep 47')"; rc=$?
+assert_eq "a hung command is stopped -> exit 124" "124" "$rc"
+assert_eq "… soon after the limit" "yes" "$([ $(( $(date +%s) - t0 )) -lt 20 ] && echo yes)"
+assert_match "… and the session is told" "^TIMED OUT: stopped after 1 s" "$o1"
+assert_eq "… what it printed is kept" "part" "$(cat "$b/artifacts/notes/slow-1.txt")"
+assert_eq "… and registered" "124" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["exitCode"])' "$b/artifacts.json")"
+"$CAP" "$b" slow-2 --timeout 30 -- bash -c 'exit 3' >/dev/null; assert_eq "within the limit: its own exit code" "3" "$?"
+assert_eq "within the limit: arguments and stdin pass through" "a b|in" "$(echo in | "$CAP" "$b" slow-3 --timeout 30 -- bash -c 'echo "$1|$(cat)"' _ 'a b' | tail -1)"
+"$CAP" "$b" slow-4 --timeout 5m -- true >/dev/null 2>&1; assert_eq "--timeout takes seconds only -> exit 2" "2" "$?"
+
 # usage errors
 "$CAP" "$b" x1 >/dev/null 2>&1;                       assert_eq "no command -> exit 2" "2" "$?"
 "$CAP" "$b" x2 --kind weird -- true >/dev/null 2>&1;  assert_eq "unknown kind -> exit 2" "2" "$?"
