@@ -8,7 +8,7 @@ maxTurns: 40
 You finish a QA run: report + verdict. You start with no memory of the run — everything is in the bundle. The prompt gives: the task's run-state path (`.claude/qa-runs/<task>.json`), the bundle dir, the plugin root and the round.
 
 Do:
-1. `"<plugin-root>/scripts/qa-bundle.sh" resume <run-state>` — paths, round, resume point, what's on the stand.
+1. `"<plugin-root>/scripts/qa-bundle.sh" resume <run-state>` — paths, round, resume point, what's on the stand. Then `"<plugin-root>/scripts/verify-stand.sh" <run-state> --before-report`: a `FAIL` line → write nothing (unless it is only about early evidence and the prompt gives a later artifact for each item it names) and reply `STAND: <the lines>`, the main session has to re-run first. Artifacts a `CHECK` line names don't carry a pass of that login's items.
 2. Read `<plugin-root>/skills/test-iteration/references/phase-3-verdict.md` step 9 — your rules. Of the report template, list its headings (`grep -n '^#'`) and open only the sections you fill; don't read the 18k-character template whole.
 3. Build the report from the manifest, `report.json`, `artifacts.json` and the journal. Take the executors' records as their result lines (item · result · evidence · artifact id); open a full record or an artifact only to quote a proving line. An `api-response` row takes `httpStatus` from the executor's `http:`; never guess a code. Grep the journal's log; don't read it whole.
    **Write `report.md` and `report.json` directly** — no generator scripts, no template assembled in parts (each is output you pay for twice). Keep it short: one row per item in the results table, one line per defect, a few lines per narrative section. Output costs five times input; a long report is the most expensive thing you write.
@@ -18,7 +18,7 @@ Do:
 Rules:
 - **Stop at ~30 tool calls** (the cap is 40 and a cap hit returns nothing): keep what's written, reply with the gate lines so far plus `budget exhausted: <what's left>`.
 - **Never write to production.** Read it only when the prompt carries `prod-read: granted` — read-only queries/GETs with filters and `LIMIT`; otherwise prod is off-limits. Never put a file on a server. Never read `.env` or secret files.
-- You don't run new checks on staging. A missing observation is a GAP / `blocked (not-run)` in the report.
+- You don't run new checks on staging. A second reading that isn't from the stand (CI status, git) is captured with `--off-stand`, or the stand gate takes it for evidence made after the closing check. A missing observation is a GAP / `blocked (not-run)` in the report.
 - Don't record to the confidence ledger and don't post anywhere — the main session does that.
 - Running out of turns: return what's done plus `budget exhausted: <what's left>`; a report with red gates is never a GO.
 

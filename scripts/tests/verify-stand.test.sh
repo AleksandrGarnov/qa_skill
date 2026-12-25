@@ -24,7 +24,7 @@ exec(edit)
 for n in ('stand', 'manifest', 'report', 'artifacts', 'state'):
     json.dump(globals()[n], open(f'{d}/{n}.json', 'w'))
 PY
-  local out rc; out="$(bash "$S" "$tmp/state.json" 2>&1)"; rc=$?
+  local out rc; out="$(bash "$S" "$tmp/state.json" ${PRE:+$PRE} 2>&1)"; rc=$?
   if [ "$rc" = "$2" ] && grep -qF -- "${4:-}" <<< "$out"; then echo "ok   - $1"; pass=$((pass+1))
   else echo "FAIL - $1 (rc $rc, expected $2)"; echo "$out"; fail=$((fail+1)); fi
 }
@@ -41,6 +41,11 @@ check "base-build evidence after the end check is fine" 0 "$B report['results'][
 check "base-build evidence before the start check is fine" 0 "stand['deploy'][0]=dep('start',3); stand['auth']=[auth(4)]; artifacts['artifacts'].append(dict(art('cmp',1),base='bbbbbbb')); report['results'][0]['artifactRefs'].append('cmp')"
 check "a pass on base-build evidence alone" 1 "$B report['results'][0]['artifactRefs']=['cmp']" "item 1: passes only on base-build evidence (cmp)"
 check "the tested build marked as base" 1 "artifacts['artifacts'].append(dict(art('late',40),base='aaaaaaa1234'))" "artifact late: marked as the base build"
+O="artifacts['artifacts'].append(dict(art('ci',40),offStand=True,command='gh pr checks 1'));"
+check "off-stand evidence after the end check is fine" 0 "$O report['results'][0]['artifactRefs'].append('ci')"
+check "an anonymous item may pass on it alone" 0 "$O manifest['items'].append({'id':'3','authRole':'none'}); report['results'].append(dict(itemId='3',result='pass',evidenceType='log',round='R1',artifactRefs=['ci']))"
+check "an item with a login may not" 1 "$O report['results'][0]['artifactRefs']=['ci']" "item 1: runs as customer, but passes only on evidence marked --off-stand"
+check "off-stand mark on a command that goes to the stand" 1 "state['standAddress']='192.0.2.5'; artifacts['artifacts'].append(dict(art('late',40),offStand=True,command='ssh root@192.0.2.5 cat x'))" "artifact late: marked --off-stand"
 check "another build at the end" 1 "$D[1].update(build='bbbbbbb')" "ended on bbbbbbb"
 check "end unreachable" 1 "$D[1]['status']='unreachable'" "end/unreachable"
 check "brief outage, then OK at the end" 0 "$D.insert(1, dep('end',29,'','unreachable'))"
@@ -89,6 +94,21 @@ check "item with two logins, flat codes" 1 "$TWO" "role viewer: api-response pas
 check "dead login next to a healthy one in one item" 1 "$TWO report['results'][0]['httpStatus']={'customer':200,'viewer':[401,401]}" "role viewer: every passing API answer is 4xx"
 check "second login of an item never probed" 1 "manifest['items'][0]['authRole']=['customer','viewer']; report['results'][0]['httpStatus']={'customer':200,'viewer':200}" "role viewer: no OK login probe"
 check "empty authRole list" 1 "manifest['items'][0]['authRole']=[]" "item 1: no authRole"
+# before the report
+G="state['reportJson']=d+'/none.json'; artifacts['artifacts']=[art('1-R1',5),art('blind-2',6)];"
+check "no report yet: the gate stays red and points to the flag" 1 "$G" "run this with --before-report"
+PRE=--before-report
+check "before the report: all in order" 0 "$G" "STAND-READY"
+check "… late login" 1 "$G stand['auth']=[auth(20)]" "starts with the item id): 1, 2"
+check "… re-run in time, also under a letter suffix" 0 "$G stand['auth']=[auth(20)]; artifacts['artifacts']+=[art('1b-R1',21),art('2-R1c',22)]" "CHECK: captured before the login was proven (customer): 1-R1, blind-2"
+check "… early artifact that names no item is shown, not failed" 0 "$G stand['auth']=[auth(20)]; artifacts['artifacts']=[art('flow',5),art('1-R1',21)]" "CHECK: captured before the login was proven (customer): flow"
+check "… the round mark isn't an item called R1" 0 "$G manifest['items'].append({'id':'R1','authRole':'none'}); stand['auth']=[auth(20)]; artifacts['artifacts']=[art('setup-R1',5),art('1-R1',21)]" "(customer): setup-R1"
+check "… evidence after the closing check" 1 "$G artifacts['artifacts'].append(art('1-R1b',40))" "repeat the end check"
+check "… no closing check" 1 "$G $D.pop()" "must close with an OK end check"
+check "… login never probed" 1 "$G stand['auth']=[]" "role customer: no OK login probe"
+check "… a login no artifact names an item of" 0 "$G manifest['items'].append({'id':'9','authRole':'admin'})" "CHECK: no OK login probe for admin"
+check "… evidence of an earlier round isn't looked at" 0 "$G state['roundStartedAt']=1767261840; artifacts['artifacts'].append(art('2-R0',0))" "STAND-READY"
+PRE=
 # files
 check "declared stand.json missing" 1 "state['stand']=d+'/nope.json'" "stand.json"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

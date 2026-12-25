@@ -79,6 +79,37 @@ assert_eq "… no temporary file left" "0" "$(find "$b" -maxdepth 1 -name 'tmp*'
 assert_eq "--base is recorded" "abc1234" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["base"])' "$b/artifacts.json")"
 "$CAP" "$b" base-2 --base develop -- echo x >/dev/null 2>&1; assert_eq "--base needs a commit, not a branch -> exit 2" "2" "$?"
 
+"$CAP" "$b" off-1 --off-stand -- echo x >/dev/null
+assert_eq "--off-stand is recorded" "True echo x" "$(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["artifacts"][-1]; print(a["offStand"], a["command"])' "$b/artifacts.json")"
+
+# time limit
+t0=$(date +%s); o1="$("$CAP" "$b" slow-1 --timeout 1 -- bash -c 'echo part; sleep 47 & sleep 47')"; rc=$?
+assert_eq "a hung command is stopped -> exit 124" "124" "$rc"
+assert_eq "… soon after the limit" "yes" "$([ $(( $(date +%s) - t0 )) -lt 20 ] && echo yes)"
+assert_match "… and the session is told" "^TIMED OUT: stopped after 1 s" "$o1"
+assert_eq "… what it printed is kept" "part" "$(cat "$b/artifacts/notes/slow-1.txt")"
+assert_eq "… and registered" "124" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["exitCode"])' "$b/artifacts.json")"
+"$CAP" "$b" slow-2 --timeout 30 -- bash -c 'exit 3' >/dev/null; assert_eq "within the limit: its own exit code" "3" "$?"
+assert_eq "within the limit: arguments and stdin pass through" "a b|in" "$(echo in | "$CAP" "$b" slow-3 --timeout 30 -- bash -c 'echo "$1|$(cat)"' _ 'a b' | tail -1)"
+"$CAP" "$b" slow-4 --timeout 5m -- true >/dev/null 2>&1; assert_eq "--timeout takes seconds only -> exit 2" "2" "$?"
+
+# a check that came before its build / login check
+np() { "$CAP" "$b" "$@" | grep '^NOT PROVEN YET'; }
+mkdir -p "$b/gates"; echo '{"items":[{"id":"A1","authRole":"customer"},{"id":"A2","authRole":["customer","admin"]},{"id":"A3","authRole":"none"}]}' > "$b/manifest.json"
+assert_eq "no reminder before the freeze" "" "$(np A1-p0 -- true)"
+echo '{}' > "$b/gates/freeze.json"
+assert_match "neither the build nor the login is checked" "the build .* login customer \(auth" "$(np A1-p1 -- true)"
+bash "$SCRIPT_DIR/stand-record.sh" "$b" deploy round=R1 phase=start status=ok build=a
+bash "$SCRIPT_DIR/stand-record.sh" "$b" auth role=customer round=R1 phase=start status=ok
+assert_eq "both checked -> silent" "" "$(np A1-p2 -- true)"
+assert_match "the item's other login isn't" "YET: login admin \(" "$(np blind-A2 -- true)"
+assert_match "an id that names no item: every login of the manifest" "YET: login admin \(" "$(np flow-p1 -- true)"
+assert_eq "an anonymous item needs none" "" "$(np A3-p1 -- true)"
+assert_eq "off-stand output needs none" "" "$(np ci-p1 --off-stand -- true)"
+"$CAP" "$b" A2-p3 -- bash -c 'exit 4' >/dev/null; assert_eq "the exit code stays the command's" "4" "$?"
+bash "$SCRIPT_DIR/stand-record.sh" "$b" deploy round=R2 phase=start status=ok build=a
+assert_match "a new round needs its own login checks" "login customer" "$(np A1-p4 -- true)"
+
 # usage errors
 "$CAP" "$b" x1 >/dev/null 2>&1;                       assert_eq "no command -> exit 2" "2" "$?"
 "$CAP" "$b" x2 --kind weird -- true >/dev/null 2>&1;  assert_eq "unknown kind -> exit 2" "2" "$?"

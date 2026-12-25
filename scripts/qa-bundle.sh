@@ -307,6 +307,11 @@ os.replace(tmp, path)
 print('STATE-SET: ' + ' '.join(pairs))
 PY
         rc=$?; [ "$rc" = 0 ] || exit "$rc"
+        # The start of the run is where this gets forgotten: a real run worked 40 minutes with an empty resume point.
+        journal="$(jq -r 'select(.status != "planning") | .journal // empty' "$state_file" 2>/dev/null)"
+        if [ -n "$journal" ] && [ -f "$journal" ] && grep -q '^FAIL:.*Resume here' <<< "$(bash "$(dirname "$0")/verify-journal.sh" "$journal")"; then
+          echo "RESUME-EMPTY: write \`## Resume here\` in $journal now (round · last done · next step · waits on) — a new session has nothing else to continue from"
+        fi
         bash "$(dirname "$0")/verify-freeze.sh" --take "$state_file"
         ;;
       *)

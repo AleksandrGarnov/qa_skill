@@ -69,7 +69,10 @@ assert_match "init prints the run-state" "^RUN-STATE: .*/proj7/.claude/qa-runs/s
 assert_eq "it starts as planning, in the run's round" "planning R2" "$(get status) $(get currentRound)"
 assert_eq "the branch is the one carrying the key" "feature/SHOP-7-login" "$(get branch)"
 assert_eq "a fresh state is complete" "STATE-OK: active run-state is complete" "$(bash "$QB" state validate "$st")"
-bash "$QB" state set "$st" status=approved branch=feature/x gates.context=green >/dev/null
+assert_eq "no resume reminder while planning" "" "$(bash "$QB" state set "$st" branch=feature/x 2>&1 | grep RESUME-EMPTY)"
+assert_match "an empty resume point is pointed out once the run starts" "RESUME-EMPTY: write" "$(bash "$QB" state set "$st" status=approved branch=feature/x gates.context=green 2>&1)"
+sed -i.bak 's/^<round .*/R2 - checklist frozen - next: step 8/' "$(get journal)"
+assert_eq "no reminder when it is written" "" "$(bash "$QB" state set "$st" status=approved 2>&1 | grep RESUME-EMPTY)"
 bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r2 >/dev/null 2>&1
 assert_eq "re-init keeps the recorded state" "approved feature/x" "$(get status) $(get branch)"
 bash "$QB" init "$pr/.claude/docs" SHOP-7 shop-7-r3 >/dev/null 2>&1
