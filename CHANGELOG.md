@@ -12,7 +12,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and the gate went red. `capture.sh --off-stand` marks such an output. Its command can't go to the stand, and an item
   that runs under a login can't pass on it alone.
 
+- **Evidence taken too early is noticed before the report, not after it.** The run was told to ask the stand gate before
+  the report, but the gate stopped at "no report yet". A real run recorded its logins 37 minutes after its first
+  checks and learned it from a finished NO-GO report. `verify-stand.sh --before-report` now names the items to re-run,
+  and the reporter doesn't start on a red one.
+
 ### Added
+- **`capture.sh` says at once when a check came too early**: `NOT PROVEN YET` while the build or a login the item needs
+  has no recorded check.
 - **A reminder to write the resume point** when the checklist is frozen: a real run worked 40 minutes without one.
 - **A time limit for a check**: `capture.sh --timeout <seconds>` stops a hung command and everything it started (exit
   124), keeps and registers what it printed, and works on macOS, which has no `timeout`. Scripts that talk to the stand and

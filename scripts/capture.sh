@@ -24,6 +24,9 @@
 # Saving an output made earlier (`cat result.out`, also inside bash -c) adds `producedAt`, the oldest such file's
 # modification time, and prints a PRODUCED line: the stand gate counts the evidence from then, not from the copy.
 # Files tracked by git are source, not output, and don't count.
+# Once the checklist is frozen it also prints `NOT PROVEN YET: …` while the round has no OK start check of the build or
+# of a login the item needs (any login of the manifest, when the id doesn't name an item): the stand gate won't count
+# this output for them.
 # Exit: the command's own exit code; 2 on a usage error or an artifact id that already exists.
 set -uo pipefail
 
@@ -163,6 +166,36 @@ with os.fdopen(fd, 'wb') as f:
 os.replace(tmp, index)
 PY
 
+# the stand gate compares times only at the end of the run; say it at the first check, while a re-run costs seconds
+if [ -z "$base$off" ] && [ -f "$bundle/gates/freeze.json" ] && [ -f "$bundle/manifest.json" ]; then
+  python3 -I - "$bundle" "$id" <<'PY' 2>/dev/null
+import json, os, re, sys
+bundle, aid = sys.argv[1:3]
+items = {str(i.get('id')): i for i in json.load(open(f'{bundle}/manifest.json', encoding='utf-8')).get('items') or []}
+path = f'{bundle}/gates/stand.json'
+stand = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+rounds = [str(r.get('round')) for r in stand.get('deploy') or []]
+def ok(kind):
+    return [r for r in stand.get(kind) or [] if rounds and str(r.get('round')) == rounds[-1] and r.get('phase') == 'start' and r.get('status') == 'ok']
+def names(ids, ref):
+    """Same rule as in verify-stand.sh."""
+    found = [(m.start(), -len(i), i) for i in ids for m in [re.search(rf'(?:^|(?<=[-_.])){re.escape(i)}[a-z]?(?=[-_.]|$)', ref)]
+             if m and not (m.start() and re.fullmatch(r'R\d+', i))]
+    return min(found)[2] if found else None
+item_id = names(items, aid)
+need = []
+for item in [items[item_id]] if item_id else items.values():
+    raw = item.get('authRole')
+    need += [str(r) for r in (raw if isinstance(raw, list) else [raw]) if str(r or '').strip().lower() not in ('', 'none')]
+good = {r.get('role') for r in ok('auth')}
+missing = ([] if ok('deploy') else ['the build (verify-deploy.sh --phase start)'])
+logins = [r for r in dict.fromkeys(need) if r not in good]
+if logins:
+    missing.append(f'login {", ".join(logins)} (auth-probe.sh)')
+if missing:
+    print(f'NOT PROVEN YET: {" · ".join(missing)} — this output won\'t count for them; record the check first, then run the item')
+PY
+fi
 echo "ARTIFACT: $id · $out · exit $rc · $lines lines / $bytes bytes"
 clip() { cut -c "1-$width"; }
 if [ -n "$pattern" ]; then

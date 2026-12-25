@@ -23,15 +23,20 @@
 #   off    - an artifact marked `offStand` (CI, git, production reads) dates nothing either. Its command can't name
 #            the stand's address, and an item that runs under a login can't pass on such artifacts alone.
 #
-# Usage: verify-stand.sh <run-state.json>
+# Usage: verify-stand.sh <run-state.json> [--before-report]
 # Output: STAND-OK (exit 0) or a list of violations (exit 1).
+# --before-report: the same build, login and order checks without report.json, while a re-run is still cheap. An item's
+#   evidence is the artifacts whose id names it (A1-R1, blind-A1); an item fails when all of it is too early. What can't
+#   be decided from the ids is a CHECK line. Prints STAND-READY (exit 0) — not STAND-OK, the gate itself needs the report.
 set -uo pipefail
 
-state="${1:?usage: verify-stand.sh <run-state.json>}"
+usage="usage: verify-stand.sh <run-state.json> [--before-report]"
+state="${1:?$usage}"; pre="${2:-}"
+case "$pre" in ""|--before-report) ;; *) echo "$usage" >&2; exit 2 ;; esac
 [ -f "$state" ] || { echo "STATE-MISSING: $state"; exit 1; }
 
-python3 -I - "$state" <<'PY'
-import json, sys
+python3 -I - "$state" "$pre" <<'PY'
+import datetime, json, os, re, sys
 
 def load(path, what):
     try:
@@ -41,10 +46,12 @@ def load(path, what):
         print(f'FAIL: {what} is missing or unreadable ({path or "not declared"}): {e.__class__.__name__}')
         raise SystemExit(1)
 
-state = load(sys.argv[1], 'run-state')
+state, pre = load(sys.argv[1], 'run-state'), bool(sys.argv[2])
 stand = load(state.get('stand'), 'stand.json — run verify-deploy.sh / auth-probe.sh with --bundle')
 manifest = load(state.get('manifestJson'), 'manifest.json')
-report = load(state.get('reportJson'), 'report.json')
+if not pre and not os.path.exists(state.get('reportJson') or ''):
+    print('NOTE: there is no report yet — before it, run this with --before-report')
+report = {} if pre else load(state.get('reportJson'), 'report.json')
 artifacts = load(state.get('artifactsIndexJson'), 'artifacts.json').get('artifacts') or []
 rnd = str(state.get('currentRound') or '')
 fails = []
@@ -66,12 +73,29 @@ for r in report.get('results') or []:
     if str(r.get('result', '')).strip().lower() == 'pass':
         passed[iid] = r
 
+def names(ids, ref):
+    """The item an artifact id names: A1-R1, blind-A1, A1b-R1. The round mark isn't an item called R1, unless it comes first."""
+    found = [(m.start(), -len(i), i) for i in ids for m in [re.search(rf'(?:^|(?<=[-_.])){re.escape(i)}[a-z]?(?=[-_.]|$)', ref)]
+             if m and not (m.start() and re.fullmatch(r'R\d+', i))]
+    return min(found)[2] if found else None
+
+named = {}   # --before-report: artifact id -> the item its id names
+if pre:
+    begun = state.get('roundStartedAt')
+    since = datetime.datetime.fromtimestamp(begun, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if begun else ''
+    captured = {k: v for k, v in captured.items() if v >= since}   # an earlier round had its own checks
+    named = {ref: iid for ref in captured for iid in [names(items, ref)] if iid}
+    for ref, iid in named.items():
+        passed.setdefault(iid, {'artifactRefs': []})['artifactRefs'].append(ref)
+
 def refs_of(row):
     return [str(r) for r in list(row.get('artifactRefs') or []) + ([row['artifactRef']] if row.get('artifactRef') else [])]
 
 def captured_before(iids, moment):
     """Passing items citing evidence captured before `moment`."""
-    return [i for i in iids if i in passed and any(captured.get(r) and captured[r] < moment for r in refs_of(passed[i]))]
+    # before the report nobody has chosen the evidence yet: one artifact in time is enough
+    enough = all if pre else any
+    return [i for i in iids if i in passed and refs_of(passed[i]) and enough(captured.get(r) and captured[r] < moment for r in refs_of(passed[i]))]
 
 # --- base-build evidence ---
 tested = {str(r.get('build')) for r in stand.get('deploy') or [] if r.get('round') == rnd and r.get('status') == 'ok' and r.get('build')}
@@ -135,7 +159,7 @@ if restarted_at:
     change = report.get('buildChange') or {}
     rerun = {str(i) for i in change.get('rerunItemIds') or []}
     unaffected = {str(u.get('itemId')): str(u.get('reason') or '').strip() for u in change.get('unaffected') or []}
-    for iid, row in passed.items():
+    for iid, row in passed.items() if not pre else []:
         if iid in rerun:
             if not any(captured.get(ref, '') >= restarted_at for ref in refs_of(row)):
                 fails.append(f'item {iid}: marked re-run after the build change, but no artifact was captured on the new build')
@@ -144,7 +168,7 @@ if restarted_at:
 
 # --- login ---
 probes = [r for r in stand.get('auth') or [] if r.get('round') == rnd]
-roles = {}
+roles, proven, idle = {}, {}, []
 for iid, item in items.items():
     raw = item.get('authRole')
     names = [str(n or '').strip() for n in (raw if isinstance(raw, list) else [raw])]
@@ -156,12 +180,16 @@ for iid, item in items.items():
         roles.setdefault(role, []).append(iid)
 for role, ids in roles.items():
     start = [p for p in probes if p.get('role') == role and p.get('phase') == 'start']
-    if not start or start[-1].get('status') != 'ok':
+    if pre and not any(i in passed for i in ids) and not any(p.get('status') == 'ok' for p in start):
+        idle.append(role)   # its items may all be blocked: the report will tell
+    elif not start or start[-1].get('status') != 'ok':
         fails.append(f'role {role}: no OK login probe for round {rnd} — auth-probe.sh --role {role}')
     good = [p.get('checkedAt', '') for p in start if p.get('status') == 'ok']
+    if good:
+        proven[role] = good[0]
     early = captured_before(ids, good[0]) if good else []
     if early:
-        fails.append(f'role {role}: evidence captured before the login was proven — re-run after the probe: {", ".join(early)}')
+        fails.append(f'role {role}: evidence captured before the login was proven — re-run after the probe{" (the new artifact id starts with the item id)" if pre else ""}: {", ".join(early)}')
     codes, missing = [], []
     for iid in ids:
         row = passed.get(iid)
@@ -186,11 +214,24 @@ for role, ids in roles.items():
             fails.append(f'role {role}: every passing API answer is 4xx ({", ".join(map(str, sorted(set(codes))))}) — a dead login looks the same; '
                          'prove it is alive with auth-probe.sh --phase end, or re-run the items')
 
+if pre:
+    if idle:
+        print(f'CHECK: no OK login probe for {", ".join(idle)} and no artifact names an item of it — fine only if all its items are blocked')
+    groups = {}
+    for ref, at in captured.items():
+        late = [r for r, moment in proven.items() if at < moment and (ref not in named or r in items[named[ref]].get('_roles', []))]
+        if late:
+            groups.setdefault(', '.join(late), []).append(ref)
+    for late, refs in groups.items():
+        print(f'CHECK: captured before the login was proven ({late}): {", ".join(refs)} — can\'t carry a pass of an item that runs as it; cite a later artifact or re-run the item now')
 if fails:
     for f in fails:
         print('FAIL: ' + f)
     print(f'---\n{len(fails)} stand violation(s) — the results are not tied to one build and a working login')
     raise SystemExit(1)
+if pre:
+    print('STAND-READY: build and logins are in order; read the CHECK lines, if any, then start the report')
+    raise SystemExit(0)
 builds = ', '.join(f'{n}={r[-1].get("build")}' for n, r in services.items())
 print(f'STAND-OK: round {rnd} on one build ({builds}); logins proven: {", ".join(roles) or "none needed"}')
 PY
