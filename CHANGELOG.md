@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.87.0] - 2026-12-25
+
+### Changed
+- **A scripted run may stay in the main session**: up to 25 items driven by a few scripts, while no other run is on the
+  stand. Everything else above 8 items still goes to executor batches, browser items always.
+- **Critical items say how they were confirmed**: `how: blind` (repeated by an agent that hadn't seen the results) or
+  `how: other`, with a note and an artifact of its own. The evidence gate prints the two counts apart, and so do the
+  report and the final message. A real report said "18 of 18 confirmed" when 15 were repeated. Reports without the
+  field still pass.
+
 ## [2.86.0] - 2026-12-25
 
 ### Added

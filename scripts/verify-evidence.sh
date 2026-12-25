@@ -121,6 +121,7 @@ for ac_row in report.get('acMatrix', []):
     if not any(str(row.get('rawQuote', '')).strip() for row in runtime_rows):
         fail(f"runtime AC {ac_id} passes without a raw quote on runtime evidence")
 
+confirmed = {'blind': 0, 'other': 0, 'test': 0, '': 0}
 for item_id, item in items.items():
     if not item.get('criticalPath'):
         continue
@@ -138,14 +139,28 @@ for item_id, item in items.items():
             for row in ate_rows
         )
         if backed:
+            confirmed['test'] += 1
             continue
         fail(f"critical-path item {item_id} claims acceptanceTestEquivalent but no backing artifact/acceptanceTestRef — a self-asserted flag cannot bypass corroboration")
         continue
     corroborated = False
+    own = {ref for row in rows for ref in list(row.get('artifactRefs') or []) + ([row['artifactRef']] if row.get('artifactRef') else [])}
     for row in reexec_by_item.get(item_id, []):
         status = str(row.get('status', '')).strip().lower()
         if status in {'agree', 'corroborated', 'pass'}:
             corroborated = True
+            # how: 'blind' = repeated by an agent that hadn't seen the results; 'other' = confirmed some other way.
+            # An absent `how` (reports written before the field existed) is counted, not refused.
+            how = str(row.get('how') or '').strip().lower()
+            if how not in ('', 'blind', 'other'):
+                fail(f"critical-path item {item_id}: corroboration `how` must be blind or other, got '{how}'")
+            elif how == 'other':
+                if not str(row.get('note') or '').strip():
+                    fail(f"critical-path item {item_id}: confirmed another way without a note saying what was compared")
+                if not set(row.get('artifactRefs') or []) - own:
+                    fail(f"critical-path item {item_id}: confirmed another way by the same artifact its own pass cites — one output read twice is not a second observation")
+            if how in ('', 'blind', 'other'):
+                confirmed[how] += 1
             break
     if not corroborated:
         fail(f"critical-path item {item_id} passes without independent corroboration")
@@ -157,5 +172,7 @@ if violations:
     print(f"{len(violations)} evidence violation(s) — structured evidence gate is red")
     raise SystemExit(1)
 
+kinds = [f'{n} {label}' for n, label in ((confirmed['blind'], 'blind'), (confirmed['other'], 'another way'), (confirmed['test'], 'by a green test'), (confirmed[''], 'kind not stated')) if n]
+print('CRITICAL: ' + (', '.join(kinds) or 'none re-run'))
 print('EVIDENCE-OK: runtime ACs have real evidence, critical path corroborated, absence claims control-probed, setups read back, blocked items typed, artifact refs valid')
 PY

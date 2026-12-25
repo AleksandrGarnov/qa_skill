@@ -119,7 +119,7 @@ The subagents the cycle spawns ship as agent definitions, so Claude Code enforce
 | `qa-recon` | test-iteration 1–2 (task + code study) | session | 60 | inherited |
 | `qa-adversary` | test-iteration 4.5 | session | 60 | Bash, Read, Grep, Glob, Write |
 | `qa-completeness-reviewer` | test-iteration 6.5 | session | 25 | Read, Grep, Glob |
-| `qa-executor` | test-iteration 8 (manifests > 8 items or > 1 journey) | session | 60 | inherited |
+| `qa-executor` | test-iteration 8 (manifests > 8 items or > 1 journey, browser items) | session | 60 | inherited |
 | `qa-reexecutor` | test-iteration 8.5 | sonnet | 25 | Bash, Read |
 | `qa-reporter` | test-iteration 9 | session | 40 | Bash, Read, Write, Edit, Grep, Glob |
 | `qa-diff-reviewer` | branch-review (every tier: runs the installed review skill, or reviews itself) | session | 30 | Read, Grep, Glob, Bash, Skill |

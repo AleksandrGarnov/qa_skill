@@ -112,13 +112,13 @@ Verdict selection rules:
 ## Independent re-execution (critical path — step 8.5)
 > A blind second context re-ran the critical-path items from the frozen manifest and reported raw output, with no sight of the primary run. A critical `pass` that the re-run can't reproduce, or whose output disagrees, is a **GAP** that blocks a clean GO — investigate the discrepancy, don't average it away. (Strong corroboration, not a hard guarantee; a green acceptance test for the flow supersedes this row.)
 
-| Item ID | Primary actual (quoted) | Independent re-run actual (quoted) | Agree? | Note |
-|---------|-------------------------|------------------------------------|--------|------|
-| 1 | `<primary raw output>` | `<independent raw output>` | yes / **NO → GAP** | <covered by acceptance test? / discrepancy to chase> |
+| Item ID | Primary actual (quoted) | Independent re-run actual (quoted) | How | Agree? | Note |
+|---------|-------------------------|------------------------------------|-----|--------|------|
+| 1 | `<primary raw output>` | `<independent raw output>` | blind / other | yes / **NO → GAP** | <how=other: what was compared; covered by acceptance test? / discrepancy to chase> |
 
-> In `report.json`, persist the same row under the item ID with `status=agree|GAP` and `artifactRefs[]`; if a real acceptance test supersedes the second run, mark `acceptanceTestEquivalent=true` on that item result.
+> In `report.json`, persist the same row under the item ID with `status=agree|GAP`, `how=blind|other` and `artifactRefs[]` (`other` = not a blind repeat: needs a `note` and an artifact the item's own pass doesn't cite); if a real acceptance test supersedes the second run, mark `acceptanceTestEquivalent=true` on that item result.
 
-**Corroboration result:** <all critical-path passes corroborated by the blind re-run → clear | N disagree/unreproduced → GAP, clean GO blocked>
+**Corroboration result:** <N blind, M another way (items …) → clear | N disagree/unreproduced → GAP, clean GO blocked>
 
 ## Found bugs
 > One bug — one block. Severity (impact) and Priority (urgency) are two DIFFERENT fields.
