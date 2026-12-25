@@ -19,7 +19,9 @@
 #            and captured earlier proves nothing about the build or login it ran on. An output saved to a file
 #            and registered later counts from when the file was written (`producedAt`, set by capture.sh);
 #   base   - an artifact marked `base` (capture.sh --base <commit>) shows a build without the change: it dates
-#            nothing here, but its commit can't be the tested build, and a pass needs evidence besides it.
+#            nothing here, but its commit can't be the tested build, and a pass needs evidence besides it;
+#   off    - an artifact marked `offStand` (CI, git, production reads) dates nothing either. Its command can't name
+#            the stand's address, and an item that runs under a login can't pass on such artifacts alone.
 #
 # Usage: verify-stand.sh <run-state.json>
 # Output: STAND-OK (exit 0) or a list of violations (exit 1).
@@ -48,7 +50,8 @@ rnd = str(state.get('currentRound') or '')
 fails = []
 
 # producedAt: capture.sh saved an output made earlier — it proves what the stand did then, not at the copy
-captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts if not a.get('base')}
+captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts if not a.get('base') and not a.get('offStand')}
+off_refs = {str(a.get('id')) for a in artifacts if a.get('offStand')}
 base_refs = {str(a.get('id')): str(a['base']) for a in artifacts if a.get('base')}
 last_capture = max(captured.values(), default='')
 items = {str(i.get('id')): i for i in manifest.get('items') or []}
@@ -79,6 +82,18 @@ for iid, row in passed.items():
     refs = refs_of(row)
     if refs and all(r in base_refs for r in refs):
         fails.append(f'item {iid}: passes only on base-build evidence ({", ".join(refs)}) — cite an artifact from the tested build')
+
+# --- evidence that isn't from the stand ---
+address = str(state.get('standAddress') or '')
+for a in artifacts:
+    if a.get('offStand') and address and address in str(a.get('command') or ''):
+        fails.append(f'artifact {a.get("id")}: marked --off-stand, but its command goes to the stand ({address})')
+for iid, row in passed.items():
+    raw = items.get(iid, {}).get('authRole')
+    logins = [n for n in (raw if isinstance(raw, list) else [raw]) if str(n or '').strip().lower() not in ('', 'none')]
+    refs = refs_of(row)
+    if logins and refs and all(r in off_refs for r in refs):
+        fails.append(f'item {iid}: runs as {", ".join(map(str, logins))}, but passes only on evidence marked --off-stand')
 
 # --- build ---
 def other_image(a, b):

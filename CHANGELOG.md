@@ -6,10 +6,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.88.0] - 2026-12-25
 
+### Fixed
+- **Evidence that isn't from the stand no longer turns the stand gate red.** Since 2.87.0 a critical item confirmed
+  another way needs an artifact of its own; a real report re-read the CI status for that, after the closing build check,
+  and the gate went red. `capture.sh --off-stand` marks such an output. Its command can't go to the stand, and an item
+  that runs under a login can't pass on it alone.
+
 ### Added
+- **A reminder to write the resume point** when the checklist is frozen: a real run worked 40 minutes without one.
 - **A time limit for a check**: `capture.sh --timeout <seconds>` stops a hung command and everything it started (exit
-  124), keeps and registers what it printed, and works on macOS, which has no `timeout`. Reading a stand's logs and new
-  scripts over ssh now go with a limit: in a real run a log script hung and the call around it stood still for 90 seconds.
+  124), keeps and registers what it printed, and works on macOS, which has no `timeout`. Scripts that talk to the stand and
+  reads of its logs now go with a limit: in one real run a log script hung for 90 seconds, in another a script of
+  parallel requests held the run for six and a half minutes.
 
 ## [2.87.0] - 2026-12-25
 

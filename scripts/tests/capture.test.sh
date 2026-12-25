@@ -79,6 +79,9 @@ assert_eq "… no temporary file left" "0" "$(find "$b" -maxdepth 1 -name 'tmp*'
 assert_eq "--base is recorded" "abc1234" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["base"])' "$b/artifacts.json")"
 "$CAP" "$b" base-2 --base develop -- echo x >/dev/null 2>&1; assert_eq "--base needs a commit, not a branch -> exit 2" "2" "$?"
 
+"$CAP" "$b" off-1 --off-stand -- echo x >/dev/null
+assert_eq "--off-stand is recorded" "True echo x" "$(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["artifacts"][-1]; print(a["offStand"], a["command"])' "$b/artifacts.json")"
+
 # time limit
 t0=$(date +%s); o1="$("$CAP" "$b" slow-1 --timeout 1 -- bash -c 'echo part; sleep 47 & sleep 47')"; rc=$?
 assert_eq "a hung command is stopped -> exit 124" "124" "$rc"
