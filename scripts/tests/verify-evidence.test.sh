@@ -250,6 +250,24 @@ assert_eq "missing manifest json -> exit 1" "1" "$(rc "$tmp/nope_manifest.json" 
 assert_eq "missing report json -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/nope_report.json" "$tmp/artifacts.json")"
 assert_eq "missing artifacts index -> exit 1" "1" "$(rc "$tmp/manifest_good.json" "$tmp/report_good.json" "$tmp/nope_artifacts.json")"
 
+# how a critical item was confirmed
+how() { # <description> <expected rc> <text in the output> <python edit of the reexecution row>
+  python3 -I - "$tmp" "$4" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1] + '/report_good.json')); row = r['independentReexecution'][0]
+exec(sys.argv[2]); json.dump(r, open(sys.argv[1] + '/report_how.json', 'w'))
+PY
+  local out rc; out="$(bash "$VE" "$tmp/manifest_good.json" "$tmp/report_how.json" "$tmp/artifacts.json" 2>&1)"; rc=$?
+  assert_eq "$1" "$2 yes" "$rc $(grep -qF -- "$3" <<< "$out" && echo yes || echo "no: $out")"
+}
+how "blind repeat is counted as blind" 0 "CRITICAL: 1 blind" "row['how']='blind'"
+how "another way is counted apart" 0 "CRITICAL: 1 another way" "row.update(how='other', note='recon measured it before the run')"
+how "an older report without the field passes" 0 "CRITICAL: 1 kind not stated" ""
+how "a green acceptance test is counted too" 0 "CRITICAL: 1 by a green test" "r['results'][0]['acceptanceTestEquivalent']=True"
+how "another way without a note" 1 "without a note" "row['how']='other'"
+how "another way by the item's own artifact" 1 "read twice" "row.update(how='other', note='x', artifactRefs=['api-R1-1'])"
+how "unknown kind" 1 "must be blind or other" "row['how']='sort of'"
+
 rm -rf "$tmp"
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
