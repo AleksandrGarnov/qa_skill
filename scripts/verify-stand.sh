@@ -17,7 +17,9 @@
 #            design needs an OK end probe made after the last artifact;
 #   order  - both start checks come before the evidence they vouch for: an artifact cited by a passing row
 #            and captured earlier proves nothing about the build or login it ran on. An output saved to a file
-#            and registered later counts from when the file was written (`producedAt`, set by capture.sh).
+#            and registered later counts from when the file was written (`producedAt`, set by capture.sh);
+#   base   - an artifact marked `base` (capture.sh --base <commit>) shows a build without the change: it dates
+#            nothing here, but its commit can't be the tested build, and a pass needs evidence besides it.
 #
 # Usage: verify-stand.sh <run-state.json>
 # Output: STAND-OK (exit 0) or a list of violations (exit 1).
@@ -46,7 +48,8 @@ rnd = str(state.get('currentRound') or '')
 fails = []
 
 # producedAt: capture.sh saved an output made earlier — it proves what the stand did then, not at the copy
-captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts}
+captured = {str(a.get('id')): a.get('producedAt') or a.get('capturedAt') or '' for a in artifacts if not a.get('base')}
+base_refs = {str(a.get('id')): str(a['base']) for a in artifacts if a.get('base')}
 last_capture = max(captured.values(), default='')
 items = {str(i.get('id')): i for i in manifest.get('items') or []}
 passed, blocked = {}, set()
@@ -66,6 +69,16 @@ def refs_of(row):
 def captured_before(iids, moment):
     """Passing items citing evidence captured before `moment`."""
     return [i for i in iids if i in passed and any(captured.get(r) and captured[r] < moment for r in refs_of(passed[i]))]
+
+# --- base-build evidence ---
+tested = {str(r.get('build')) for r in stand.get('deploy') or [] if r.get('round') == rnd and r.get('status') == 'ok' and r.get('build')}
+for ref, commit in base_refs.items():
+    if any(commit.startswith(b) or b.startswith(commit) for b in tested):
+        fails.append(f'artifact {ref}: marked as the base build {commit}, but that is the tested build')
+for iid, row in passed.items():
+    refs = refs_of(row)
+    if refs and all(r in base_refs for r in refs):
+        fails.append(f'item {iid}: passes only on base-build evidence ({", ".join(refs)}) — cite an artifact from the tested build')
 
 # --- build ---
 def other_image(a, b):

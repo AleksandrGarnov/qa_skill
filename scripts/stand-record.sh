@@ -26,8 +26,9 @@ if os.path.exists(path):
 rec = dict(p.split('=', 1) for p in pairs)
 rec['checkedAt'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 data.setdefault(kind, []).append(rec)
+text = (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8', 'replace')   # broken UTF-8 in a value must not lose the record
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
-with os.fdopen(fd, 'w', encoding='utf-8') as f:
-    json.dump(data, f, ensure_ascii=False, indent=2); f.write('\n')
+with os.fdopen(fd, 'wb') as f:
+    f.write(text)
 os.replace(tmp, path)
 PY
