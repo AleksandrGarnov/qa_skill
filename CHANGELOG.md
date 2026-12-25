@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.86.0] - 2026-12-25
+
+### Added
+- **Comparisons with the base build are marked as such**: `capture.sh --base <commit>`. The stand gate doesn't date the
+  round by them, so a comparison made after the closing build check no longer turns it red. A pass can't rest on them
+  alone, and the tested build can't be marked as the base.
+
+### Fixed
+- **A command with broken UTF-8 no longer loses its evidence record.** On macOS, `printf %q` with a non-ASCII path
+  produces such a command: the output was saved, the record wasn't, and a temporary file stayed in the bundle. The
+  same fix covers build and login records, and resuming from the journal.
+
 ## [2.85.0] - 2026-12-24
 
 ### Changed

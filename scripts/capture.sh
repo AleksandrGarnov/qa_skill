@@ -5,11 +5,13 @@
 # read once is paid for again on every later turn of the run. The evidence still has to exist in full
 # (report.json references it by artifactRef), but the model only needs the lines that prove the claim.
 #
-# Usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] -- <command...>
+# Usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] -- <command...>
 #   --kind   api | logs | db | page | notes (default notes) — subfolder under <bundle>/artifacts/
 #   --head   lines to print (default 30); with --grep, the cap on matching lines printed
 #   --grep   print only lines matching this extended regex (plus the match count)
 #   --width  max characters printed per line (default 400) — one-line JSON bodies stay readable
+#   --base   the output comes from a build WITHOUT the change (this commit), taken to compare with: the stand gate
+#            doesn't date the round by it, and it can't carry a pass on its own
 # For pipes or redirects, pass a shell: -- bash -c 'curl -s … | jq .'
 #
 # Output: `ARTIFACT: <id> · <path> · exit <rc> · <lines> lines / <bytes> bytes`, the short view, and
@@ -21,18 +23,19 @@
 # Exit: the command's own exit code; 2 on a usage error or an artifact id that already exists.
 set -uo pipefail
 
-usage() { echo "usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] -- <command...>" >&2; exit 2; }
+usage() { echo "usage: capture.sh <bundle-dir> <artifact-id> [--kind K] [--head N] [--grep REGEX] [--width W] [--base COMMIT] -- <command...>" >&2; exit 2; }
 
 bundle="${1:-}"; id="${2:-}"
 [ -n "$bundle" ] && [ -n "$id" ] || usage
 shift 2
-kind="notes"; head_n=30; pattern=""; width=400
+kind="notes"; head_n=30; pattern=""; width=400; base=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --kind)  kind="${2:-}"; shift 2 ;;
     --head)  head_n="${2:-}"; shift 2 ;;
     --grep)  pattern="${2:-}"; shift 2 ;;
     --width) width="${2:-}"; shift 2 ;;
+    --base)  base="${2:-}"; [[ "$base" =~ ^[0-9a-f]{7,40}$ ]] || { echo "capture.sh: --base needs the commit the compared build was made from (7-40 hex digits)" >&2; exit 2; }; shift 2 ;;
     --) shift; break ;;
     *) usage ;;
   esac
@@ -59,7 +62,7 @@ lines="$(wc -l < "$out" | tr -d ' ')"
 [ -s "$out" ] && [ -n "$(tail -c1 "$out")" ] && lines=$((lines+1))   # count a last line without newline
 bytes="$(wc -c < "$out" | tr -d ' ')"
 
-python3 -I - "$index" "$id" "$out" "$kind" "$rc" "$bytes" "$*" "$@" <<'PY' || { echo "capture.sh: could not register the artifact in $index" >&2; exit 2; }
+python3 -I - "$index" "$id" "$out" "$kind" "$rc" "$bytes" "$base" "$*" "$@" <<'PY' || { echo "capture.sh: could not register the artifact in $index" >&2; exit 2; }
 import fcntl, json, sys, os, tempfile, datetime, glob, shlex, subprocess
 VIEWERS = {'cat', 'head', 'tail', 'grep', 'egrep', 'rg', 'jq', 'sed', 'awk', 'cut', 'sort'}
 NEUTRAL = {'echo', 'printf', 'true', ':'}
@@ -111,12 +114,12 @@ def tracked(path):
 def stamp(t):
     return t.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-index, aid, path, kind, rc, size, cmd = sys.argv[1:8]
+index, aid, path, kind, rc, size, base, cmd = sys.argv[1:9]
 fcntl.flock(os.open(os.path.dirname(os.path.abspath(index)), os.O_RDONLY), fcntl.LOCK_EX)   # parallel calls write this file; held until exit
 data = json.load(open(index, encoding='utf-8')) if os.path.exists(index) else {'artifacts': []}
 now = datetime.datetime.now(datetime.timezone.utc)
-produced = [os.path.getmtime(f) for f in saved_files(sys.argv[8:]) if not tracked(f)]
-extra = {}
+produced = [os.path.getmtime(f) for f in saved_files(sys.argv[9:]) if not tracked(f)]
+extra = {'base': base} if base else {}
 if produced and now.timestamp() - min(produced) > 5:
     extra['producedAt'] = stamp(datetime.datetime.fromtimestamp(min(produced), datetime.timezone.utc))
     print(f"PRODUCED: {extra['producedAt']} — an output saved earlier; as evidence it counts from then, not from now")
@@ -124,9 +127,11 @@ data.setdefault('artifacts', []).append({
     'id': aid, 'path': path, 'kind': kind, 'command': cmd, 'exitCode': int(rc),
     'capturedAt': stamp(now), 'bytes': int(size), **extra,
 })
+# a command may carry broken UTF-8 (macOS bash 3.2 `printf %q` on a non-ASCII path): record it with '?', never lose the record
+text = (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8', 'replace')
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(index))
-with os.fdopen(fd, 'w', encoding='utf-8') as f:
-    json.dump(data, f, ensure_ascii=False, indent=2); f.write('\n')
+with os.fdopen(fd, 'wb') as f:
+    f.write(text)
 os.replace(tmp, index)
 PY
 

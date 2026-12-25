@@ -68,6 +68,17 @@ git -C "$o" init -q; git -C "$o" add run.py
 assert_eq "a file tracked by git is source, not output" "none" "$(produced p9 -- cat "$o/run.py")"
 assert_match "the session is told" "^PRODUCED: $old" "$("$CAP" "$b" p10 -- cat "$o/o_1.out")"
 
+# broken UTF-8 in the command (macOS bash 3.2 printf %q on a non-ASCII path) doesn't lose the record
+bad="$(printf 'caf\303')"
+"$CAP" "$b" bad-1 -- echo "$bad" >/dev/null 2>&1; assert_eq "command with broken UTF-8 -> recorded" "0" "$?"
+assert_eq "… and is in the index" "echo caf?" "$(python3 -I -c 'import json,sys; print(next(x for x in json.load(open(sys.argv[1]))["artifacts"] if x["id"]=="bad-1")["command"])' "$b/artifacts.json")"
+assert_eq "… no temporary file left" "0" "$(find "$b" -maxdepth 1 -name 'tmp*' | wc -l | tr -d ' ')"
+
+# evidence from a build without the change
+"$CAP" "$b" base-1 --base abc1234 -- echo x >/dev/null
+assert_eq "--base is recorded" "abc1234" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"][-1]["base"])' "$b/artifacts.json")"
+"$CAP" "$b" base-2 --base develop -- echo x >/dev/null 2>&1; assert_eq "--base needs a commit, not a branch -> exit 2" "2" "$?"
+
 # usage errors
 "$CAP" "$b" x1 >/dev/null 2>&1;                       assert_eq "no command -> exit 2" "2" "$?"
 "$CAP" "$b" x2 --kind weird -- true >/dev/null 2>&1;  assert_eq "unknown kind -> exit 2" "2" "$?"

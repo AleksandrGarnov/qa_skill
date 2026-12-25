@@ -359,7 +359,7 @@ if not journal or not Path(journal).is_file():
     raise SystemExit(1)
 
 keep = False
-for line in Path(journal).read_text(encoding='utf-8').splitlines():
+for line in Path(journal).read_text(encoding='utf-8', errors='replace').splitlines():
     if line.startswith('## '):
         h = line.lower()
         keep = 'resume' in h or 'left on stand' in h
