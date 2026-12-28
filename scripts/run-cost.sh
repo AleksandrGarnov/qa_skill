@@ -11,6 +11,7 @@
 #   run-cost.sh record <run-state.json> [--once] [--ledger F] [--projects-root D] [--now ISO]   # append one row
 #       --once: no second row for a round whose report hasn't changed since its row — safe to repeat.
 #       A run the user stopped (`qa-bundle.sh state set … stopped=…`) gets a row too, with `stopped` as its verdict.
+#       A session that ran several tasks is split between them: each API call is billed to the task it worked on.
 #       Work after the verdict (a changed report) gets its own row, and the line ends with the round's total.
 #   run-cost.sh owns <transcript> <bundle-dir>   # exit 0 when that session runs the bundle's task (run-finish.sh)
 #   run-cost.sh hook    # SubagentStop hook (hooks.json): event JSON on stdin; when the qa-reporter agent
@@ -98,7 +99,7 @@ def cost(u, model):
             + u.get("cache_read_input_tokens", 0) * read
             + w5m * inp * 1.25 + w1h * inp * 2) / 1e6
 
-def usage_in(path, since, until):
+def usage_in(path, since, until, mine=None):
     """Unique API calls (by message id) in one transcript inside (since, until]."""
     calls = {}
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -117,6 +118,8 @@ def usage_in(path, since, until):
                 continue
             t = parse_ts(ts)
             if (since and t <= since) or t > until:
+                continue
+            if mine and not mine(m.get("id") or ts):
                 continue
             calls[m.get("id") or ts] = (m["usage"], m["model"], t)
     return list(calls.values())
@@ -190,7 +193,7 @@ def own_session(text, task_dir, task):
         return any(key.search(a) for a in named), starts
     return touched, starts
 
-def session_files(projects_root, project_dir, task_dir, task):
+def session_files(projects_root, project_dir, task_dir, task, listed=()):
     escaped = re.sub(r"[^A-Za-z0-9]", "-", project_dir) if project_dir else ""
     dirs = [os.path.join(projects_root, escaped)] if escaped and os.path.isdir(os.path.join(projects_root, escaped)) \
         else sorted(glob.glob(os.path.join(projects_root, "*")))
@@ -199,13 +202,74 @@ def session_files(projects_root, project_dir, task_dir, task):
         for main in glob.glob(os.path.join(d, "*.jsonl")):
             with open(main, "rb") as f:
                 raw = f.read()
-            if task_b not in raw.lower():
+            sid = os.path.basename(main)[:-6]
+            if task_b not in raw.lower() and sid not in listed:
                 continue
             mine, starts = own_session(raw.decode("utf-8", "replace"), task_dir, task)
-            if mine:
+            if mine or sid in listed:
                 yield main, sorted(glob.glob(os.path.join(main[:-6], "subagents", "*.jsonl"))), starts
 
-def run_start(bundle, starts):
+def tasks_of(sid, state_path, project_dir):
+    """The tasks whose run-state lists this session (qa-bundle.sh writes it): more than one = a queue of tasks."""
+    found = set()
+    for d in {os.path.dirname(os.path.abspath(state_path)), os.path.join(project_dir, ".claude", "qa-runs")}:
+        for p in glob.glob(os.path.join(d, "*.json")):
+            try:
+                s = json.load(open(p, encoding="utf-8"))
+                if sid in (s.get("sessions") or []):
+                    found.add(os.path.basename(os.path.dirname(s["bundleDir"].rstrip("/"))))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return found
+
+def split_by_task(main, subs, tasks):
+    """Whose work each API call was, in a session that ran several tasks: (call key -> task, subagent file -> task).
+    The main session works on a task from the moment it names it in a call or the user does; an agent belongs to the
+    first task its prompt names. Text naming several tasks (a summary, a listing) doesn't switch."""
+    key = re.compile(r"(?<![a-z0-9])(" + "|".join(sorted(map(re.escape, tasks), key=len, reverse=True)) + r")(?![0-9])")
+    def text_of(content):
+        return content if isinstance(content, str) else "\n".join(str(b.get("text") or "") for b in content or [] if isinstance(b, dict))
+    now, calls, line = None, {}, []
+    with open(main, encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            m, ts = d.get("message") or {}, d.get("timestamp")
+            content = m.get("content")
+            if d.get("type") == "user":
+                named = key.findall(text_of(content).lower())
+            elif d.get("type") == "assistant":
+                named = [t for b in (content if isinstance(content, list) else []) if b.get("type") == "tool_use"
+                         for t in key.findall(json.dumps(b.get("input"), ensure_ascii=False).lower())[:1 if b.get("name") in ("Agent", "Task", "Skill") else None]]
+            else:
+                continue
+            if len(set(named)) == 1 and named[0] != now:
+                now = named[0]
+                if ts:
+                    line.append((parse_ts(ts), now))
+            if d.get("type") == "assistant" and (m.get("id") or ts):
+                calls[m.get("id") or ts] = now
+    first = line[0][1] if line else None
+    calls = {k: v or first for k, v in calls.items()}
+    agents = {}
+    for s in subs:
+        prompt, ts = "", None
+        with open(s, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if d.get("type") in ("user", "assistant"):
+                    prompt, ts = text_of((d.get("message") or {}).get("content")).lower(), d.get("timestamp")
+                    break
+        m = key.search(prompt)
+        agents[s] = m.group(1) if m else next((t for at, t in reversed(line) if ts and at <= parse_ts(ts)), first)
+    return calls, agents
+
+def run_start(bundle, starts, round_started=0):
     """No previous row for the task: start at the invocation that began THIS run — the latest
     test-iteration call naming the task made before the run's bundle was created — not at the task's first
     ever session (a re-test's first row would otherwise carry every earlier round)."""
@@ -214,6 +278,10 @@ def run_start(bundle, starts):
         born = dt.datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_mtime), dt.timezone.utc)
     except OSError:
         return None
+    if round_started:   # no call for this round near its start (a queued task, or only an old round's call): its own clock
+        clock = dt.datetime.fromtimestamp(round_started, dt.timezone.utc)
+        if not any(clock - dt.timedelta(hours=1) <= s <= clock + dt.timedelta(minutes=5) for s in starts):
+            return clock
     before = [s for s in starts if s <= born + dt.timedelta(minutes=5)]
     return max(before) - dt.timedelta(seconds=1) if before else None
 
@@ -258,23 +326,31 @@ def record(o, pos):
         if row:
             print(f"COST: {task} {row[2]} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded){round_total(ledger, task, row[2])} -> {ledger}")
             return
-    since = last_until(ledger, task)
+    since = billed = last_until(ledger, task)
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR") or (bundle.split("/.claude/")[0] if "/.claude/" in bundle else "")
     root = o.get("projects-root") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
 
-    found = list(session_files(root, project_dir, task_dir, task))
+    listed = state.get("sessions") or []
+    found = list(session_files(root, project_dir, task_dir, task, listed))
     starts = [s for _, _, ss in found for s in ss if s <= until]
-    began = run_start(bundle, starts)
+    began = run_start(bundle, starts, float(state.get("roundStartedAt") or 0))
     if since is None:
         since = began
+        if began and began not in [s - dt.timedelta(seconds=1) for s in starts]:
+            since = began - dt.timedelta(minutes=10)   # the brief is ordered a little before the round's clock starts
 
     main_calls, sub_calls, sessions = [], [], 0
     for main, subs, _ in found:
-        got = usage_in(main, since, until)
+        tasks = tasks_of(os.path.basename(main)[:-6], pos[0], project_dir) | {task}
+        calls, agents = split_by_task(main, subs, tasks) if len(tasks) > 1 else ({}, {})
+        start = since if len(tasks) < 2 else billed   # split by task: what was done for a queued task before its clock started is its own too
+        got = usage_in(main, start, until, (lambda k: calls.get(k) == task) if len(tasks) > 1 else None)
         sessions += 1 if got else 0
         main_calls += got
         for s in subs:
-            sub_calls += usage_in(s, since, until)
+            if len(tasks) > 1 and agents[s] != task:
+                continue
+            sub_calls += usage_in(s, start, until)
     if not main_calls and not sub_calls:
         die(f"NO-USAGE: no transcript activity for {task} since {since or 'the start'}", 1)
 
