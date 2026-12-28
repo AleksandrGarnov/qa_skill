@@ -28,15 +28,15 @@ if [ ! -d "$dir" ]; then
 fi
 
 # Match the key (and optional extra id) in filename OR file content, case-insensitive,
-# as a fixed string (Jira keys aren't regexes). Union, de-duplicated.
+# as a fixed string (Jira keys aren't regexes). Union, de-duplicated. Only documents are read (doc-files.sh), and a
+# key met only in a saved output isn't a prior test.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ids=(-e "$key"); names=(-iname "*${key}*")
+[ -z "$extra" ] || { ids+=(-e "$extra"); names+=(-o -iname "*${extra}*"); }
 matches="$(
   {
-    find "$dir" -type f -iname "*${key}*" 2>/dev/null
-    grep -rilF -- "$key" "$dir" 2>/dev/null
-    if [ -n "$extra" ]; then
-      find "$dir" -type f -iname "*${extra}*" 2>/dev/null
-      grep -rilF -- "$extra" "$dir" 2>/dev/null
-    fi
+    find "$dir" -type d -name artifacts -prune -o -type f \( "${names[@]}" \) -print 2>/dev/null
+    bash "$here/doc-files.sh" "$dir" | xargs -0 grep -ilF "${ids[@]}" /dev/null 2>/dev/null
   } | sort -u
 )"
 

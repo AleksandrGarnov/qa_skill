@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.88.1] - 2026-12-28
+
+### Fixed
+- **Looking for earlier tests read the whole test-docs folder.** `prior-tests.sh`, `qa-harvest.sh` and
+  `learned-checks.sh scan` searched every file, saved outputs and scripts of finished runs included. In a real project
+  that was 8,900 files, of which 1,300 were documents. They now read documents only (`doc-files.sh`): about nine
+  times less processor time for `prior-tests.sh`. A task key met only in a saved output is no longer listed as an earlier test.
+
 ## [2.88.0] - 2026-12-25
 
 ### Fixed
