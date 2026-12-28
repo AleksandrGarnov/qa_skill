@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.0] - 2026-12-29
+
+### Added
+- **The run looks for who else uses the changed data.** The recon agent searches beyond the repository: other services,
+  robots, scheduled jobs and, with your permission, production logs. Whatever could go around the new rule gets a check.
+  A real change got a GO while a separate robot on production bypassed it.
+
 ## [2.90.0] - 2026-12-28
 
 ### Added
