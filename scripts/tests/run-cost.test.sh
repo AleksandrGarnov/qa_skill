@@ -170,6 +170,34 @@ rm -f "$hb/report.json"; rec 2100-01-01T00:00:01Z >/dev/null
 assert_contains "stopped: the row says so" "| pay-8-r1 · R1 | stopped |" "$(cat "$tmp/ls.md")"
 assert_contains "stopped: --once adds nothing" "already recorded" "$(rec 2100-01-01T00:00:09Z)"
 
+# --- several tasks in one session: the second one queued with an ordinary message ---
+qp="$tmp/qp"; qr="$qp/.claude/qa-runs"; mkdir -p "$qr" "$qp/.claude/test-docs/runs/pay-20/pay-20-r1" "$qp/.claude/test-docs/runs/pay-21/pay-21-r1"
+qd="$root/$(printf '%s' "$qp" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$qd/q1/subagents"
+qstate() { printf '{"runId":"%s-r1","currentRound":"R1","bundleDir":"%s","roundStartedAt":%s,"sessions":[%s]}\n' "$1" "$qp/.claude/test-docs/runs/$1/$1-r1" "$2" "$3" > "$qr/$1.json"; }
+qstate pay-20 1767258060 '"q1"'; qstate pay-21 1767261600 '"q1"'          # 09:01Z and 10:00Z
+user() { printf '{"type":"user","timestamp":"%s","message":{"content":"%s"}}\n' "$1" "$2"; }
+tool() { printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"t","name":"%s","input":{"x":"%s"}}],"usage":{"input_tokens":%s,"output_tokens":0}}}\n' "$2" "$1" "$3" "$4" "$5"; }
+{ user 2026-01-01T09:00:00Z '<command-name>/qa-skill:test-iteration</command-name> <command-args>PAY-20</command-args>'
+  line u1 2026-01-01T09:10:00Z claude-opus-5-6 1000000 0 0                            # pay-20: $4
+  tool u2 2026-01-01T09:58:00Z Agent 'Task: PAY-21. Previous one was PAY-20' 500000   # pay-21: $2
+  line u3 2026-01-01T10:10:00Z claude-opus-5-6 500000 0 0                             # still pay-21: $2
+  tool u4 2026-01-01T10:20:00Z Bash 'cat runs/pay-20/report.md runs/pay-21/report.md' 250000   # names both: stays pay-21, $1
+  tool u5 2026-01-01T10:30:00Z Bash 'cat runs/pay-20/pay-20-r1/report.md' 250000      # back to pay-20: $1
+} > "$qd/q1.jsonl"
+sub() { user "$2" "$3"; line "$1" "$2" claude-opus-5-6 "$4" 0 0; }
+sub a20 2026-01-01T09:20:00Z 'Attack PAY-20 on the stand' 2000000 > "$qd/q1/subagents/agent-1.jsonl"            # $8
+sub a21 2026-01-01T10:15:00Z 'Attack PAY-21, PAY-20 runs next to it' 3000000 > "$qd/q1/subagents/agent-2.jsonl" # $12
+sub a00 2026-01-01T10:16:00Z 'Look up the docs' 250000 > "$qd/q1/subagents/agent-3.jsonl"                       # no task named: pay-21 is current, $1
+qrec() { env -u CLAUDE_PROJECT_DIR "$RC" record "$qr/$1.json" --ledger "$tmp/lq.md" --projects-root "$root" --now "$2"; }
+assert_contains "queue: the first task pays for its own work only" '≈ $13.00' "$(qrec pay-20 2026-01-01T11:00:00Z)"
+out="$(qrec pay-21 2026-01-01T11:00:00Z)"
+assert_contains "queue: the queued task has a row, the brief ordered before its clock included" '≈ $18.00' "$out"
+assert_contains "queue: its time runs from its own start" "· 1h00m ·" "$out"
+qstate pay-20 1767258060 ''; qstate pay-21 1767261600 ''; rm "$tmp/lq.md"
+assert_contains "no sessions listed (older run): the named session pays for all, as before" '≈ $31.00' "$(qrec pay-20 2026-01-01T11:00:00Z)"
+qstate pay-20 1767862800 ''; printf '%s\n' "$(line w1 2026-01-08T09:10:00Z claude-opus-5-6 1000000 0 0)" >> "$qd/q1.jsonl"; rm "$tmp/lq.md"   # a round a week later, the only call naming the task is old
+assert_contains "a round's time doesn't start at a call made a week earlier" "· 30m ·" "$(qrec pay-20 2026-01-08T09:30:00Z)"
+
 # --- list / bad input ---
 assert_eq "list on missing ledger" "NONE" "$("$RC" list --ledger "$tmp/none.md")"
 "$RC" record "$tmp/missing.json" --ledger "$ledger" >/dev/null 2>&1; assert_eq "missing run-state -> exit 2" "2" "$?"

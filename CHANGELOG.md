@@ -10,6 +10,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A run paused on a failed main criterion gets a cost row.** The run asks what to do and may wait for hours, or go back
   to the developer. It is now marked as stopped before the question, so its cost is recorded; going on clears the mark.
 
+## [2.90.1] - 2026-12-29
+
+### Fixed
+- **A task queued in another task's session is no longer lost.** Queue a second task with an ordinary message, and the
+  end-of-run hook took it for someone else's: no cost row, no reminder about gates, its bugs not remembered, its cost added
+  to the first task. The run now writes down the sessions that work on it, and a session's cost is split between its
+  tasks. On two real sessions of three tasks each, the parts add up to the whole.
+- **A round's duration no longer starts at a call made days earlier.**
+
 ## [2.90.0] - 2026-12-28
 
 ### Added
