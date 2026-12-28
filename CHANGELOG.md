@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.90.2] - 2026-12-29
+
+### Fixed
+- **A run paused on a failed main criterion gets a cost row.** The run asks what to do and may wait for hours, or go back
+  to the developer. It is now marked as stopped before the question, so its cost is recorded; going on clears the mark.
+
 ## [2.90.1] - 2026-12-29
 
 ### Fixed
