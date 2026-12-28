@@ -77,9 +77,14 @@ try:
     old = json.load(open(state_path, encoding='utf-8'))
 except (OSError, ValueError):
     old = {}
+# The sessions that work on the task: run-cost.sh and run-finish.sh know their runs by it, also when the task was
+# queued with an ordinary message in another task's session.
+session = os.environ.get('CLAUDE_CODE_SESSION_ID') or ''
+sessions = [s for s in old.get('sessions') or [] if s != session] + ([session] if session else [])
 if old.get('bundleDir') == p['BUNDLE-DIR']:
-    if (branch or guess) and not old.get('branch'):
-        old['branch'] = branch or guess
+    if ((branch or guess) and not old.get('branch')) or sessions != (old.get('sessions') or []):
+        old['branch'] = old.get('branch') or branch or guess
+        old['sessions'] = sessions
         json.dump(old, open(state_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     raise SystemExit(0)
 m = re.search(r'(?:^|[^a-z0-9])r(\d+)(?![a-z0-9])', run_id.lower())
@@ -90,7 +95,7 @@ new = {
     'surfaces': p['SURFACES'], 'knowledge': knowledge if os.path.isfile(knowledge) else '', 'journal': p['JOURNAL-MD'],
     'stand': p['STAND-JSON'], 'finish': os.path.join(p['GATES-DIR'], 'finish.json'),
     'history': os.path.join(p['GATES-DIR'], 'history.json'), 'freeze': os.path.join(p['GATES-DIR'], 'freeze.json'),
-    'currentRound': 'R' + (m.group(1) if m else '1'), 'roundStartedAt': int(time.time()),
+    'currentRound': 'R' + (m.group(1) if m else '1'), 'roundStartedAt': int(time.time()), 'sessions': sessions,
     'gates': dict.fromkeys(('context', 'coverage', 'report', 'evidence', 'gap', 'learned'), 'pending'),
 }
 os.makedirs(os.path.dirname(state_path), exist_ok=True)
@@ -273,6 +278,9 @@ import fcntl, ipaddress, json, os, subprocess, sys, time
 path, pairs = sys.argv[1], sys.argv[2:]
 fcntl.flock(os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY), fcntl.LOCK_EX)   # parallel calls write this file; held until exit
 state = json.load(open(path, encoding='utf-8'))
+session = os.environ.get('CLAUDE_CODE_SESSION_ID')
+if session and session not in (state.get('sessions') or []) and any(p.split('=')[0] in ('status', 'currentRound', 'stopped') for p in pairs):
+    state['sessions'] = (state.get('sessions') or []) + [session]   # a run resumed in a new session
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')

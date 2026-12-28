@@ -260,5 +260,14 @@ assert_eq "… stamped with the current UTC time" "yes" "$([[ ! "$stamp" < "$bef
 bash "$QB" log "$ls_" >/dev/null 2>&1; assert_eq "log without text -> usage" "2" "$?"
 bash "$QB" log "$tmp/none.json" x >/dev/null 2>&1; assert_eq "log without a journal -> 1" "1" "$?"
 
+# --- the sessions that work on the run ---
+as() { CLAUDE_CODE_SESSION_ID="$1" bash "$QB" "${@:2}" >/dev/null; }
+who() { jq -r '.sessions | join(" ")' "$(bash "$QB" state-path "$tmp/lp" L-2)"; }
+as one init "$tmp/lp/.claude/test-docs" L-2 l-2-r1 b; assert_eq "init writes the session down" "one" "$(who)"
+as one init "$tmp/lp/.claude/test-docs" L-2 l-2-r1 b; assert_eq "once" "one" "$(who)"
+as two state set "$(bash "$QB" state-path "$tmp/lp" L-2)" status=running; assert_eq "a session that resumes the run is added" "one two" "$(who)"
+as three state set "$(bash "$QB" state-path "$tmp/lp" L-2)" gates.report=pending; assert_eq "one that only touches a field isn't" "one two" "$(who)"
+as four init "$tmp/lp/.claude/test-docs" L-2 l-2-r2 b; assert_eq "a new round keeps them" "one two four" "$(who)"
+
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
