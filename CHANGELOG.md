@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.89.0] - 2026-12-28
+
+### Added
+- **The main criterion is checked first.** When the acceptance criterion the change exists for can be checked without
+  the stand (a dependency audit, a build, a linter), the recon agent runs it before the rest of its study, on the
+  tested commit and on the base, even if CI was green. If it fails, the run asks once whether to stop and hand the
+  branch back or to run the full check, and touches no stand until the answer. A real run found such a failure
+  13 minutes in and had started a deploy by then.
+
 ## [2.88.1] - 2026-12-28
 
 ### Fixed
