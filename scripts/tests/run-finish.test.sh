@@ -56,4 +56,21 @@ out="$(D="$sd"; fire s3)"
 has "green gates -> bugs remembered" '{"systemMessage": "FOUND-BUGS: 1 new' "$out"
 has "green gates -> cost" 'COST: shop-3' "$out"
 has "bug in the project's store" "| SHOP-3-BUG-01 |" "$(cat "$p/.claude/docs/found-bugs.md")"
+
+# --- a run the user stopped before a verdict: its cost is recorded, nothing else ---
+session s4 SHOP-4; st4="$p/.claude/qa-runs/shop-4.json"
+env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-4 shop-4-r1 feature/d >/dev/null
+eq "unfinished run -> silent" "" "$(fire s4)"
+bash "$D/qa-bundle.sh" state set "$st4" stopped="don't go on" >/dev/null
+eq "agents still working -> not yet" "" "$(fire s4 false '[{"id":"1","type":"subagent","status":"running"}]')"
+out="$(fire s4)"
+has "stopped run -> cost, no reminder about gates" '{"systemMessage": "COST: shop-4 shop-4-r1 · R1 ≈ $4.00' "$out"
+has "the row says stopped" "| shop-4-r1 · R1 | stopped |" "$(cat "$tmp/ledger.md")"
+eq "once" "" "$(fire s4)"
+bash "$D/qa-bundle.sh" state set "$st4" status=running >/dev/null
+eq "resumed -> silent until it closes" "" "$(fire s4)"
+bash "$D/qa-bundle.sh" state set "$st4" stopped=later >/dev/null; b4="$p/.claude/docs/runs/shop-4/shop-4-r1"
+python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); s["stoppedAt"]-=60; json.dump(s,open(sys.argv[1],"w"))' "$st4"
+printf '**Verdict:** GO\n' > "$b4/report.md"
+has "a verdict written after the stop still meets the gates" '"decision": "block"' "$(fire s4)"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

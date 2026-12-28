@@ -10,6 +10,7 @@
 #   2. gates not green -> sends the session back ONCE per round with what is missing;
 #   3. otherwise saves the report's bugs to <test-docs>/found-bugs.md (learned-checks.sh harvest), so the next run
 #      on the same files knows them, records the round's cost (run-cost.sh record --once) and shows both lines.
+#   A run the user stopped (`stoppedAt` in the run-state) has no gates to pass: only its cost is recorded.
 # What was done is kept in <bundle>/gates/finish.json. A user who stops the run anyway isn't held: the second
 # stop always goes through (the merge-gate hook still guards the branch).
 #
@@ -65,13 +66,17 @@ for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))
     rnd = str(state.get('currentRound') or 'R1')
     files = [p for p in (os.path.join(bundle, 'report.md'), os.path.join(bundle, 'report.json')) if os.path.isfile(p)]
     reports = [os.path.getmtime(p) for p in files]
-    if not reports or max(reports) < float(state.get('roundStartedAt') or 0) or not has_verdict(files):
+    reported = bool(reports) and max(reports) >= float(state.get('roundStartedAt') or 0) and has_verdict(files)
+    stopped = float(state.get('stoppedAt') or 0)
+    stopped = stopped if not reported or stopped >= max(reports) else 0   # a verdict written after the stop counts
+    if not reported and not stopped:
         continue
+    closed = stopped or max(reports)
     marker = load(marker_path)
     mine = marker.setdefault(rnd, {})
-    if mine.get('costAt', 0) >= max(reports) or not ours(bundle):
+    if mine.get('costAt', 0) >= closed or not ours(bundle):
         continue
-    if not mine.get('askedAt') and not e.get('stop_hook_active'):
+    if not stopped and not mine.get('askedAt') and not e.get('stop_hook_active'):
         g = subprocess.run(['bash', f'{here}/finalize-gate.sh', '--check', path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         if g.returncode == 2:
             mine['askedAt'] = int(time.time())
@@ -81,7 +86,7 @@ for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))
                            "now or report it as not executed. If the verdict changes, tell the user. This reminder comes once per round.")
     if not reasons:
         md, runs = os.path.join(bundle, 'report.md'), os.path.dirname(os.path.dirname(bundle.rstrip('/')))
-        if os.path.isfile(md) and os.path.basename(runs) == 'runs':
+        if not stopped and os.path.isfile(md) and os.path.basename(runs) == 'runs':
             h = subprocess.run(['bash', f'{here}/learned-checks.sh', 'harvest', os.path.join(os.path.dirname(runs), 'found-bugs.md'), md,
                                 state.get('surfaces') or os.path.join(bundle, 'surfaces.txt')],
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)

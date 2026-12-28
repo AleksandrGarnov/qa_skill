@@ -262,6 +262,8 @@ PY
         # refused once the bundle's checklist is frozen or reported: the next round gets its own bundle (next-round).
         # merged=<shared-branch>@<commit>: the task is already in that branch, so the merge gate has nothing to
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
+        # stopped=<the user's words>: the run ends without a verdict for now. run-finish.sh then records its cost; the
+        # status stays, so the run resumes where it was. Setting a status or a round again clears it.
         # The first status after `planning` freezes the checklist: a copy for verify-freeze.sh, never overwritten.
         state_file="${3:-}"
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
@@ -274,13 +276,19 @@ state = json.load(open(path, encoding='utf-8'))
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')
-    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress') or (top == 'gates' and name)):
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress', 'stopped') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
         if any(state.get(k) and os.path.isfile(state[k]) for k in ('freeze', 'reportJson')):
             print(f'STATE-FAIL: {state.get("runId")} already has a frozen checklist or a report — a new round opens its own bundle: qa-bundle.sh next-round {path}', file=sys.stderr); raise SystemExit(1)
         state['roundStartedAt'] = int(time.time())
         state.pop('merged', None)
+    if key in ('status', 'currentRound', 'stopped'):
+        state.pop('stopped', None); state.pop('stoppedAt', None)
+    if key == 'stopped':
+        if value.strip():
+            state['stopped'], state['stoppedAt'] = value.strip(), int(time.time())
+        continue
     if key == 'branch' and value != state.get('branch'):
         state.pop('merged', None)
     if key == 'standAddress' and value:
@@ -349,6 +357,8 @@ except (OSError, ValueError) as e:
     raise SystemExit(1)
 
 print(f"RUN: {state.get('runId', '?')} · branch {state.get('branch', '?')} · round {state.get('currentRound', '?')} · status {state.get('status', '?')}")
+if state.get('stopped'):
+    print(f"STOPPED BY THE USER: {state['stopped']}")
 for key, label in (('bundleDir', 'BUNDLE-DIR'), ('manifestMd', 'MANIFEST-MD'), ('manifestJson', 'MANIFEST-JSON'),
                    ('reportMd', 'REPORT-MD'), ('reportJson', 'REPORT-JSON'), ('artifactsIndexJson', 'ARTIFACTS-JSON'),
                    ('surfaces', 'SURFACES'), ('knowledge', 'KNOWLEDGE'), ('journal', 'JOURNAL-MD'), ('stand', 'STAND-JSON')):
@@ -409,7 +419,7 @@ for f in files:
         s = json.load(open(f, encoding='utf-8'))
     except (OSError, ValueError):
         print(f'? · unreadable · {f}'); continue
-    print(f"{s.get('runId', '?')} · branch {s.get('branch', '?')} · round {s.get('currentRound', '?')} · status {s.get('status', '?')} · {f}")
+    print(f"{s.get('runId', '?')} · branch {s.get('branch', '?')} · round {s.get('currentRound', '?')} · status {s.get('status', '?')}{' (stopped)' if s.get('stopped') else ''} · {f}")
 PY
     ;;
   worktree)

@@ -85,6 +85,10 @@ import json,sys; s=json.load(open(sys.argv[1])); s['roundStartedAt']=1; json.dum
 PY
 bash "$QB" state set "$st" status=running >/dev/null; assert_eq "status alone keeps the round's clock" "1" "$(get roundStartedAt)"
 bash "$QB" state set "$st" currentRound=R4 >/dev/null; assert_eq "a new round restarts it" "yes" "$([ "$(get roundStartedAt)" -gt 1 ] && echo yes)"
+bash "$QB" state set "$st" stopped="wait for the fix" >/dev/null
+assert_eq "stopping keeps the status" "running wait for the fix" "$(get status) $(get stopped)"
+assert_match "resume says who stopped it and why" "STOPPED BY THE USER: wait for the fix" "$(bash "$QB" resume "$st")"
+bash "$QB" state set "$st" status=running >/dev/null; assert_eq "going on clears the mark" "None None" "$(get stopped) $(get stoppedAt)"
 bash "$QB" state set "$st" bundleDir=/x >/dev/null 2>&1; assert_eq "paths can't be edited" "2" "$?"
 base="$(git -C "$pr" rev-parse --abbrev-ref HEAD)"; c0="$(git -C "$pr" rev-parse HEAD)"
 bash "$QB" state set "$st" merged="$base@$c0" >/dev/null; assert_eq "merged is recorded when the commit is in the branch" "$base@$c0" "$(get merged)"
