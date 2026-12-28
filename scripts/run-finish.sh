@@ -53,7 +53,9 @@ def has_verdict(paths):
                     return True
     return False
 
-def ours(bundle):
+def ours(bundle, state):
+    if os.path.basename(transcript)[:-len('.jsonl')] in (state.get('sessions') or []):
+        return True
     r = subprocess.run(['bash', f'{here}/run-cost.sh', 'owns', transcript, bundle], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return r.returncode == 0
 
@@ -74,7 +76,7 @@ for path in sorted(glob.glob(os.path.join(proj, '.claude', 'qa-runs', '*.json'))
     closed = stopped or max(reports)
     marker = load(marker_path)
     mine = marker.setdefault(rnd, {})
-    if mine.get('costAt', 0) >= closed or not ours(bundle):
+    if mine.get('costAt', 0) >= closed or not ours(bundle, state):
         continue
     if not stopped and not mine.get('askedAt') and not e.get('stop_hook_active'):
         g = subprocess.run(['bash', f'{here}/finalize-gate.sh', '--check', path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)

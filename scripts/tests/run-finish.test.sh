@@ -73,4 +73,12 @@ bash "$D/qa-bundle.sh" state set "$st4" stopped=later >/dev/null; b4="$p/.claude
 python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); s["stoppedAt"]-=60; json.dump(s,open(sys.argv[1],"w"))' "$st4"
 printf '**Verdict:** GO\n' > "$b4/report.md"
 has "a verdict written after the stop still meets the gates" '"decision": "block"' "$(fire s4)"
+
+# --- a task queued by an ordinary message in another task's session is that session's too ---
+session s5 SHOP-5
+b6="$(env -u CLAUDE_PROJECT_DIR CLAUDE_CODE_SESSION_ID=s5 bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-6 shop-6-r1 feature/f | sed -n 's/^BUNDLE-DIR: //p')"
+sleep 1; printf '**Verdict:** GO\n' > "$b6/report.md"
+eq "queued task: another session stays silent" "" "$(fire s4)"
+has "queued task: its gates are asked for" '"decision": "block"' "$(fire s5)"
+has "queued task: its cost is recorded" 'COST: shop-6' "$(fire s5 true)"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]
