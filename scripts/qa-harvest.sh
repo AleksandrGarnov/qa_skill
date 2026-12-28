@@ -19,9 +19,12 @@ cmd="${1:-}"; dir="${2:-}"
 [ -n "$cmd" ] && [ -n "$dir" ] || { echo "usage: qa-harvest.sh bugs|escapes|verdicts|summary <docs-dir>" >&2; exit 2; }
 [ -d "$dir" ] || { echo "DOCS-DIR-MISSING: $dir"; exit 1; }
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+docs_with() { bash "$here/doc-files.sh" "$dir" | xargs -0 grep -lE "$1" /dev/null 2>/dev/null; }
+
 # --- found bugs across all reports: source \t component \t severity \t title ---
 harvest_bugs() {
-  grep -rlE '^## Found bugs' "$dir" 2>/dev/null | while IFS= read -r rep; do
+  docs_with '^## Found bugs' | while IFS= read -r rep; do
     awk -v f="$rep" '
       function flush() {
         if (inblock && title!="" && title !~ /^<.*>$/)
@@ -47,7 +50,7 @@ harvest_bugs() {
 
 # --- escaped defects: source \t component \t severity \t why-not-caught ---
 harvest_escapes() {
-  grep -rlE '^escape:|why not caught:' "$dir" 2>/dev/null | while IFS= read -r f; do
+  docs_with '^escape:|why not caught:' | while IFS= read -r f; do
     awk -v f="$f" '
       function flush() {
         if (started) print f "\t" (comp!=""?comp:"unknown") "\t" (sev!=""?sev:"unknown") "\t" (why!=""?why:"uncategorized")
@@ -64,7 +67,7 @@ harvest_escapes() {
 
 # --- verdicts: source \t verdict ---
 harvest_verdicts() {
-  grep -rlE '^\*\*Verdict:' "$dir" 2>/dev/null | while IFS= read -r rep; do
+  docs_with '^\*\*Verdict:' | while IFS= read -r rep; do
     v="$(grep -m1 -E '^\*\*Verdict:' "$rep")"
     vn="UNKNOWN"
     case "$(printf '%s' "$v" | tr 'a-z' 'A-Z')" in

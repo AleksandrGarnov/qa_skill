@@ -73,7 +73,7 @@ case "$cmd" in
     # Here the 2nd arg ($file) is a DOCS DIRECTORY.  Output: <report-file>\t<bug heading>  (or NONE).
     dir="$file"
     [ -d "$dir" ] || { echo "DOCS-DIR-MISSING: $dir"; exit 1; }
-    out="$(grep -rlE '^## Found bugs|^# Test Report' "$dir" 2>/dev/null | while IFS= read -r rep; do
+    out="$(bash "$(dirname "${BASH_SOURCE[0]}")/doc-files.sh" "$dir" | xargs -0 grep -lE '^## Found bugs|^# Test Report' /dev/null 2>/dev/null | while IFS= read -r rep; do
       awk -v f="$rep" '
         /^## Found bugs/ {insec=1; next}
         insec && /^## / {insec=0}

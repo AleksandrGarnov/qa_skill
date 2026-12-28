@@ -36,6 +36,18 @@ assert_eq "missing dir -> DOCS-PATH-MISSING" "yes" "$(grep -q '^DOCS-PATH-MISSIN
 # case-insensitive key match
 assert_eq "case-insensitive key" "yes" "$(grep -q 'checklist-QA-9801' <<< "$("$PT" "$docs" qa-9801 2>/dev/null)" && echo yes || echo no)"
 
+# only documents count: a run's saved outputs and scripts are not prior tests
+r="$docs/runs/qa-7001/qa-7001-r1"; mkdir -p "$r/artifacts/api" "$docs/runs/other/other-r1"
+printf 'QA-7001 QA-7002\n' > "$r/artifacts/api/out-QA-7002.txt"
+printf 'QA-7002\n' > "$r/artifacts/notes.md"; printf 'QA-7002\n' > "$r/probe.php"
+assert_eq "a key only in artifacts and scripts -> NONE" "NONE" "$("$PT" "$docs" QA-7002 2>/dev/null)"
+printf 'see QA-7001\n' > "$docs/runs/other/other-r1/my report.md"
+out="$("$PT" "$docs" QA-7001 2>/dev/null)"
+assert_eq "a run's report is found by content, spaces in the name included" "yes" "$(grep -q 'other-r1/my report.md' <<< "$out" && echo yes || echo no)"
+printf 'QA-7003\n' > "$docs/old-notes.txt"
+assert_eq "a document in another format outside runs/ is found" "yes" "$(grep -q 'old-notes.txt' <<< "$("$PT" "$docs" QA-7003 2>/dev/null)" && echo yes || echo no)"
+assert_eq "the second id is searched too" "yes" "$(grep -q 'old-notes.txt' <<< "$("$PT" "$docs" ZZ-0000 qa-7003 2>/dev/null)" && echo yes || echo no)"
+
 rm -rf "$docs"
 echo "---"; echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
