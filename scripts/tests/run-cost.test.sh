@@ -163,6 +163,13 @@ rm "$tmp/lh.md"; agent "Bundle dir: $hb, round R1"
 assert_contains "hook: run found by its bundle" "COST: pay-8" "$(fire qa-skill:qa-reporter)"
 printf 'not json' | "$RC" hook; assert_eq "hook: broken input never fails the run" "0" "$?"
 
+# --- stopped by the user ---
+printf '{"runId":"pay-8-r1","currentRound":"R1","bundleDir":"%s","stoppedAt":4102444800}\n' "$hb" > "$hs"
+rec() { "$RC" record "$hs" --once --ledger "$tmp/ls.md" --projects-root "$root" --now "$1"; }
+rm -f "$hb/report.json"; rec 2100-01-01T00:00:01Z >/dev/null
+assert_contains "stopped: the row says so" "| pay-8-r1 · R1 | stopped |" "$(cat "$tmp/ls.md")"
+assert_contains "stopped: --once adds nothing" "already recorded" "$(rec 2100-01-01T00:00:09Z)"
+
 # --- list / bad input ---
 assert_eq "list on missing ledger" "NONE" "$("$RC" list --ledger "$tmp/none.md")"
 "$RC" record "$tmp/missing.json" --ledger "$ledger" >/dev/null 2>&1; assert_eq "missing run-state -> exit 2" "2" "$?"

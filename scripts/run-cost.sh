@@ -10,6 +10,7 @@
 # Usage:
 #   run-cost.sh record <run-state.json> [--once] [--ledger F] [--projects-root D] [--now ISO]   # append one row
 #       --once: no second row for a round whose report hasn't changed since its row — safe to repeat.
+#       A run the user stopped (`qa-bundle.sh state set … stopped=…`) gets a row too, with `stopped` as its verdict.
 #       Work after the verdict (a changed report) gets its own row, and the line ends with the round's total.
 #   run-cost.sh owns <transcript> <bundle-dir>   # exit 0 when that session runs the bundle's task (run-finish.sh)
 #   run-cost.sh hook    # SubagentStop hook (hooks.json): event JSON on stdin; when the qa-reporter agent
@@ -139,17 +140,17 @@ def last_until(ledger, task):
 def report_file(bundle):
     return next((p for p in (os.path.join(bundle, n) for n in ("report.json", "report.md")) if os.path.isfile(p)), "")
 
-def recorded(ledger, task, report):
-    """The task's last row if the report hasn't changed since it was written."""
+def recorded(ledger, task, closed):
+    """The task's last row if nothing closed the round since: its report changed, or the user stopped the run."""
     last = None
     if os.path.exists(ledger):
         for row in open(ledger, encoding="utf-8"):
             cells = [c.strip() for c in row.strip().strip("|").split("|")]
             if len(cells) >= 9 and cells[1] == task:
                 last = cells
-    if not last or not re.match(r"\d{4}-\d\d-\d\dT", last[8]) or not report:
+    if not last or not re.match(r"\d{4}-\d\d-\d\dT", last[8]) or not closed:
         return None
-    return last if parse_ts(last[8]).timestamp() >= int(os.stat(report).st_mtime) else None
+    return last if parse_ts(last[8]).timestamp() >= int(closed) else None
 
 def round_total(ledger, task, run):
     """" · round total ≈ $25.12 (20.68 + 4.44)" once the round has more than one row: work after the verdict."""
@@ -245,10 +246,15 @@ def record(o, pos):
             verdict = word.group(0) if word else "—"
         except OSError:
             pass
+    report = report_file(bundle)
+    closed = os.stat(report).st_mtime if report else 0
+    stopped = state.get("stoppedAt") or 0
+    if stopped and (verdict == "—" or stopped >= closed):   # ended by the user, no verdict since
+        verdict, closed = "stopped", stopped
     ledger = o["ledger"]
     until = parse_ts(o["now"]) if "now" in o else dt.datetime.now(dt.timezone.utc)
     if o.get("once"):
-        row = recorded(ledger, task, report_file(bundle))
+        row = recorded(ledger, task, closed)
         if row:
             print(f"COST: {task} {row[2]} ≈ ${row[7]}" + (f" · {row[9]}" if len(row) > 9 else "") + f" (already recorded){round_total(ledger, task, row[2])} -> {ledger}")
             return

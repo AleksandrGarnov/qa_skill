@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.90.0] - 2026-12-28
+
+### Added
+- **A run you stop is priced too.** The cost was recorded only with a verdict, so a run stopped halfway left no trace
+  in the ledger. The session now marks it (`qa-bundle.sh state set … stopped="<your words>"`), and the Stop hook adds a row
+  with `stopped` in place of the verdict. The run resumes later from the same step, and a restart shows why it stopped.
+
 ## [2.89.0] - 2026-12-28
 
 ### Added
