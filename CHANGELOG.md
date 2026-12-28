@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.90.3] - 2026-12-29
+
+### Fixed
+- **QA agents no longer stand still on their own cleanup.** Claude Code asks you to confirm an `rm` whose path is a variable,
+  `$(…)` or a wildcard, in every permission mode, and an agent waits for the answer without limit: a real one stood for
+  76 minutes. Agents now leave their local temporary folder to the system, and a new hook (`agent-rm.sh`) refuses such an
+  `rm` at once. Your own sessions aren't affected.
+
 ## [2.90.0] - 2026-12-28
 
 ### Added
