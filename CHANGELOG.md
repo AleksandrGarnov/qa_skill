@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.3] - 2026-12-29
+
+### Fixed
+- **A task no longer pays for a run that only mentions it.** The cost ledger took a session for a task's own if the task's
+  number stood anywhere in the request. A comment pasted into another task's request made a $21 run look like $77. Now the
+  first task named in the request is the one being tested.
+
 ## [2.91.0] - 2026-12-29
 
 ### Added

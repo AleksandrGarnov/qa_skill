@@ -167,11 +167,20 @@ def round_total(ledger, task, run):
     star = "*" if any(s.endswith("*") for s in spent) else ""
     return f" · round total ≈ ${sum(float(s.rstrip('*')) for s in spent):.2f}{star} ({' + '.join(spent)})"
 
+def asked_task(args, task_dir, task):
+    """The task a test-iteration call is for: the first one its text names. Later ones are only mentioned — a real call
+    pasted a comment ending "fixed separately in <other task>", and that task paid for the whole session."""
+    runs, task = os.path.dirname(task_dir), task.lower()
+    known = {task} | {d.lower() for d in (os.listdir(runs) if os.path.isdir(runs) else [])}
+    series = re.match(r"(.*\D)\d+$", task)     # PAY-7 -> any PAY-<n>, with or without a run of its own
+    names = sorted(map(re.escape, known), key=len, reverse=True) + ([re.escape(series.group(1)) + r"\d+"] if series else [])
+    m = re.search(r"(?<![a-z0-9])(" + "|".join(names) + r")(?![0-9])", args.lower())
+    return m.group(1) if m else None
+
 def own_session(text, task_dir, task):
-    """A session counts for the task if its test-iteration invocation names the task, or — when it was
+    """A session counts for the task if its test-iteration invocation is for the task (asked_task), or — when it was
     invoked without a task (a resume) — if its own tool calls touched the task's runs dir. A bare mention is
     not enough: Claude Code logs file edits made by OTHER sessions in the same working tree into this one."""
-    key = re.compile(r"(?<![a-z0-9])" + re.escape(task.lower()) + r"(?![0-9])")
     named, touched, starts = [], False, []
     for line in text.splitlines():
         try:
@@ -182,15 +191,15 @@ def own_session(text, task_dir, task):
         if d.get("type") == "user" and isinstance(content, str) and "test-iteration</command-name>" in content:
             m = re.search(r"<command-args>(.*?)</command-args>", content, re.S)
             if m and m.group(1).strip():
-                named.append(m.group(1).lower())
-                if key.search(m.group(1).lower()) and d.get("timestamp"):
+                named.append(asked_task(m.group(1), task_dir, task) == task.lower())
+                if named[-1] and d.get("timestamp"):
                     starts.append(parse_ts(d["timestamp"]))
         elif d.get("type") == "assistant" and isinstance(content, list):
             for b in content:
                 if b.get("type") == "tool_use" and task_dir in json.dumps(b.get("input"), ensure_ascii=False):
                     touched = True
     if named:
-        return any(key.search(a) for a in named), starts
+        return any(named), starts
     return touched, starts
 
 def session_files(projects_root, project_dir, task_dir, task, listed=()):

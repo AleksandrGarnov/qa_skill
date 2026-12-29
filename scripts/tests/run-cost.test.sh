@@ -43,6 +43,11 @@ line x1 2026-01-01T10:00:00Z claude-opus-5-5 9000000 0 0 >> "$pdir/s2.jsonl"
   printf '{"type":"user","toolUseResult":{"bashEditDiff":{"files":[{"filePath":"%s/artifacts.json"}],"shared":true}}}\n' "$bundle"
   line z1 2026-01-01T10:00:00Z claude-opus-5-5 7000000 0 0
 } > "$pdir/s3.jsonl"
+# a call for another task that only mentions pay-1 further down (a pasted comment)
+{
+  printf '{"type":"user","timestamp":"2026-01-01T09:00:00Z","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args>https://x/browse/PAY-14/ round 2. The rest is fixed separately in PAY-1, then we update</command-args>"}}\n'
+  line y1 2026-01-01T10:00:00Z claude-opus-5-5 6000000 0 0
+} > "$pdir/s5.jsonl"
 # a resumed session (no task in the invocation) that itself wrote into pay-1's bundle counts
 {
   printf '{"type":"user","message":{"content":"<command-name>/qa-skill:test-iteration</command-name> <command-args></command-args>"}}\n'
@@ -54,6 +59,8 @@ out="$("$RC" record "$state" --ledger "$ledger" --projects-root "$root" --now 20
 assert_contains "summary line priced" '≈ $8.20' "$out"
 assert_contains "dedupes split API call, counts subagent, counts resumed session" "calls 3/1" "$out"
 assert_contains "other task's session ignored despite shared edit log; resumed one counted" "sessions 2" "$out"
+"$RC" owns "$pdir/s1.jsonl" "$bundle"; assert_eq "owns: the task the call is for" "0" "$?"
+"$RC" owns "$pdir/s5.jsonl" "$bundle"; assert_eq "owns: a task only mentioned in the call" "1" "$?"
 row="$(grep '| pay-1 |' "$ledger")"
 assert_contains "row carries run, round and verdict" "| pay-1-r1 · R1 | GO |" "$row"
 assert_contains "row carries peak main context" "| 1.0M |" "$row"
