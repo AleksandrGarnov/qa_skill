@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.1] - 2026-12-29
+
+### Fixed
+- **The merge gate no longer blocks an ordinary push of the task branch.** Until the checklist and the report were ready it
+  treated `git push` of the branch to its own name as a merge. A real deploy needed that push, and the session moved the
+  run-state away to get it through. Such a push now always passes; anything that could land the branch elsewhere, or that
+  the gate can't read, is blocked as before, and the message names the form that passes.
+
 ## [2.91.0] - 2026-12-29
 
 ### Added
