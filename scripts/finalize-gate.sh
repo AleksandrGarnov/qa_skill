@@ -49,6 +49,10 @@
 # A complete report isn't permission: with green gates and a NO-GO verdict, taking the branch into another one
 # (git merge, gh pr merge, push HEAD:<other>) is blocked; pushing fixes to the branch itself is not.
 #
+# Pushing the task branch to its own name lands nothing, so it passes at any point of the run (own_push). Why: a
+# deploy needed the branch on the server, the gate asked for a checklist first, and the session moved the run-state
+# away to get the push through.
+#
 # Exit: 0 = allow (not our concern / gates green) · 2 = BLOCK (gates red / report missing mid-run).
 set -uo pipefail
 
@@ -128,6 +132,89 @@ pushes_detached() {   # <qa-branch> <dir>
   return 1
 }
 
+# Is every push in the command proven to go to the QA branch's own name, with nothing merged on the way? Anything
+# that can't be read literally (a variable in the target, --all, a merge, a nested shell) is "no": the gates decide.
+own_push() {   # <qa-branch> <dir>
+  [ -n "$1" ] && ! grep -qE "$gh_pr_merge" <<< "$cmd" || return 1
+  QA_CMD="$cmd" python3 -I - "$1" "$2" <<'PY' 2>/dev/null
+import os, re, shlex, subprocess, sys
+branch, cwd = sys.argv[1:]
+cmd = os.environ['QA_CMD'].replace('\\\n', ' ')
+def no(): sys.exit(1)
+def git(where, *a):
+    return subprocess.run(['git', '-C', where, *a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+
+# A shared branch tested on its own: pushing it is landing.
+if re.match(r'(main|master|trunk|develop(ment)?|dev|stag(e|ing)|prod(uction)?|releases?)$|release[/-]', branch, re.I):
+    no()
+
+lex = shlex.shlex(cmd, posix=True, punctuation_chars=';&|<>()\n')
+lex.whitespace, lex.whitespace_split, lex.commenters = ' \t\r', True, ''
+segments, skip = [[]], False
+for t in lex:                       # an unbalanced quote raises -> exit 1
+    if t and not t.strip(';&|<>()\n'):
+        if '<' in t or '>' in t:    # a redirection: drop its number and its target
+            if segments[-1] and segments[-1][-1].isdigit(): segments[-1].pop()
+            skip = True
+        else:
+            segments.append([]); skip = False
+    elif skip: skip = False
+    else: segments[-1].append(t)
+
+QUIET = {'-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-verify', '-q', '--quiet',
+         '-v', '--verbose', '--progress', '--porcelain', '-n', '--dry-run'}
+moves = re.search(r'(^|[\s;&|(])(pushd|popd|checkout|switch|config|branch|symbolic-ref|remote)(\s|$)', cmd)
+if len(re.findall(r'(?:^|[\s;&|(])cd(?=\s|$)', cmd)) > 1 or re.search(r'\([^)]*\bcd\s', cmd): moves = True
+names, pushes = {}, 0
+def value(t):      # $NAME set earlier in the command to plain text; anything else stays as written
+    return re.sub(r'\$(?:(\w+)|\{(\w+)\})', lambda m: names.get(m.group(1) or m.group(2), m.group(0)), t)
+for seg in segments:
+    while seg and re.match(r'[A-Za-z_]\w*=', seg[0]):
+        if seg[0].startswith('GIT_'): no()
+        k, _, v = seg[0].partition('='); names[k] = value(v)
+        seg = seg[1:]
+    if seg and seg[0] == 'cd':
+        cwd = os.path.join(cwd, value(seg[1])) if len(seg) == 2 else ''
+    if not seg or seg[0] != 'git':
+        continue
+    i, where, plain = 1, cwd, True
+    while i < len(seg) and seg[i].startswith('-'):
+        if seg[i] == '-C' and i + 1 < len(seg): where = os.path.join(where, value(seg[i + 1])); i += 2
+        elif seg[i] == '-c': plain = False; i += 2
+        elif seg[i] in ('--no-pager', '-P'): i += 1
+        else: no()
+    if i >= len(seg) or seg[i] != 'push':
+        continue
+    pushes += 1
+    args = []
+    for a in seg[i + 1:]:
+        if a in QUIET or a.startswith('--force-with-lease='): continue
+        if a.startswith('-'): no()
+        args.append(a)
+    specs = args[1:]
+    if os.path.isdir(where) and branch in git(where, 'for-each-ref', '--format=%(symref:lstrip=3)', 'refs/remotes/*/HEAD').splitlines(): no()
+    if any(':' not in s for s in specs) or not specs:     # git works out the target itself: its settings count
+        if not plain or moves or not os.path.isdir(where): no()
+        current = git(where, 'symbolic-ref', '--short', 'HEAD')
+        remote = value(args[0]) if args else git(where, 'config', f'branch.{current}.pushRemote') or git(where, 'config', 'remote.pushDefault') \
+            or git(where, 'config', f'branch.{current}.remote') or 'origin'
+        mode = git(where, 'config', 'push.default') or 'simple'
+        if git(where, 'config', '--get-all', f'remote.{remote}.push') or git(where, 'config', f'remote.{remote}.mirror'): no()
+        if mode in ('upstream', 'tracking', 'matching') or (not specs and (mode not in ('simple', 'current') or current != branch)): no()
+        if 'HEAD' in specs or '+HEAD' in specs:
+            if current != branch: no()
+    for s in specs:
+        src, colon, dst = s.lstrip('+').partition(':')
+        if colon and not src: no()                        # deletes the branch
+        dst = dst if colon else (branch if src == 'HEAD' else src)
+        if dst.startswith('refs/heads/'): dst = dst[len('refs/heads/'):]
+        if dst != branch: no()
+# Every push / merge the gate sees in the text must be one read above: a nested shell or a merge isn't.
+seen = re.findall(r'(?:^|[^A-Za-z0-9])git(?:\s+--?[A-Za-z]\S*(?:\s+[^-\s]\S*)?)*\s+(?:push|merge)(?![A-Za-z0-9-])', cmd)
+sys.exit(0 if pushes and len(seen) == pushes else 1)
+PY
+}
+
 check_state() {
   local state="$1"
   manifest="$(jq -r '.manifestMd // .manifest // empty' "$state" 2>/dev/null || true)"
@@ -167,6 +254,8 @@ check_state() {
     exit 0   # operating on a different branch than this QA run — not our concern
   fi
 
+  [ -z "$check" ] && own_push "$state_branch" "${cwd:-$PWD}" && exit 0
+
   # The task is already in a shared branch (qa-bundle.sh state set merged=<branch>@<commit>): nothing is left to
   # keep out of it, and guarding the shared branch would block everyone else's work. Checked again here — the
   # commit must really be there. The verdict itself is not affected.
@@ -182,6 +271,10 @@ check_state() {
   # The way out for "see the two branches work together": a merge nobody can push by accident.
   if [ -z "$check" ] && grep -qE '[[:space:]]merge([^[:alnum:]-]|$)' <<< "$cmd" && ! grep -qE "$gh_pr_merge" <<< "$cmd"; then
     trap '[ "$?" -eq 2 ] && echo "   Only testing the branches together? $here/qa-bundle.sh scratch-merge <repo> <task> <commit> <branch>... does it in a throwaway worktree" >&2' EXIT
+  fi
+
+  if [ -z "$check" ] && [ -n "$state_branch" ] && grep -qE '[[:space:]]push([^[:alnum:]-]|$)' <<< "$cmd"; then
+    trap '[ "$?" -eq 2 ] && echo "   Only updating the task branch on the server? Write the target out, on its own line: git push <remote> <commit>:refs/heads/$state_branch — that passes. Never move or edit the run-state to get a push through" >&2' EXIT
   fi
 
   [ -n "$manifest" ] && [ -f "$manifest" ] || block "QA run on branch '${state_branch:-?}' has no frozen checklist manifest — approve one (step 7) before merging"

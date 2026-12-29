@@ -311,20 +311,64 @@ stA="$tmp/state_A.json"
 
 # THE BUG: pushing a different branch (HEAD=feature/B) while feature/A's QA runs -> allow (0)
 assert_eq "push on a different branch than the QA run -> allow (0)" "0" "$(rc_cwd "git push origin feature/B" "$stA" "$repoB")"
-# same branch, no report -> BLOCK (2)
-assert_eq "push on the QA run's own branch, no report -> BLOCK (2)" "2" "$(rc_cwd "git push origin feature/A" "$stA" "$repoA")"
+# the QA branch into another one, no report -> BLOCK (2)
+assert_eq "push of the QA branch into main, no report -> BLOCK (2)" "2" "$(rc_cwd "git push origin feature/A:main" "$stA" "$repoA")"
 # SAFETY (no bypass): HEAD is a different branch but the command NAMES the QA branch -> still BLOCK
-assert_eq "push naming the QA branch from another HEAD -> BLOCK (2)" "2" "$(rc_cwd "git push origin feature/A" "$stA" "$repoB")"
+assert_eq "push naming the QA branch from another HEAD -> BLOCK (2)" "2" "$(rc_cwd "git push origin feature/A:main" "$stA" "$repoB")"
 
 # regex bypass holes must be caught (same branch -> must BLOCK, not slip through as allow)
-assert_eq "git -C <dir> push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -C $repoA push" "$stA" "$tmp")"
-assert_eq "git -c k=v push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -c user.name=x push origin feature/A" "$stA" "$repoA")"
-assert_eq "git --no-pager push is detected -> BLOCK (2)" "2" "$(rc_cwd "git --no-pager push origin feature/A" "$stA" "$repoA")"
+assert_eq "git -C <dir> push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -C $repoA push origin HEAD:main" "$stA" "$tmp")"
+assert_eq "git -c k=v push is detected -> BLOCK (2)" "2" "$(rc_cwd "git -c user.name=x push origin HEAD:main" "$stA" "$repoA")"
+assert_eq "git --no-pager push is detected -> BLOCK (2)" "2" "$(rc_cwd "git --no-pager push origin HEAD:main" "$stA" "$repoA")"
 
 # a push on the first line of a long multi-line command (grep -q used to close the pipe early -> let through)
-long="git push origin feature/A$(printf '\\necho step %s' $(seq 1 3000))"
+long="git push origin HEAD:main$(printf '\\necho step %s' $(seq 1 3000))"
 leaked=0; for _ in 1 2 3 4; do [ "$(rc_cwd "$long" "$stA" "$repoA")" = 2 ] || leaked=$((leaked+1)); done
 assert_eq "push inside a long multi-line command is always blocked" "0" "$leaked"
+
+# --- pushing the task branch to its own name lands nothing: allowed before the checklist and the report ---
+own() { jq -n --arg c "$2" --arg d "${4:-$repoA}" '{tool_input:{command:$c},cwd:$d}' | QA_RUN_STATE="${5:-$stA}" bash "$GATE" >/dev/null 2>&1; assert_eq "own push: $1" "$3" "$?"; }
+own "by name" "git push origin feature/A" 0
+own "with flags and a redirection" "git push -u --force-with-lease origin feature/A 2>&1 | tail -4" 0
+own "no target, the branch is checked out" "git push" 0
+own "HEAD" "git push origin HEAD" 0
+own "a commit to the full ref" "git push github 1a2b3c4:refs/heads/feature/A" 0
+own "a computed commit, from another branch" 'P="/x y"; cd "$P"
+git push github "$(git rev-parse origin/feature/A):refs/heads/feature/A" 2>&1 | tail -4
+git ls-remote --heads github feature/A develop' 0 "$repoB"
+own "after cd into the repo" "cd $repoA && git push origin feature/A" 0 "$tmp"
+own "after cd through a variable" "R=\"$repoA\"; cd \"\$R\"; git push origin HEAD" 0 "$tmp"
+own "cd into another branch's repo" "cd $repoB && git push origin HEAD" 2
+own "cd somewhere unknown" 'cd "$(pick)" && git push origin feature/A' 2
+own "two remotes" "git push origin feature/A && git push github feature/A" 0
+own "one more push lands it" "git push origin feature/A && git push origin HEAD:main" 2
+own "one more target lands it" "git push origin feature/A feature/A:main" 2
+own "a merge in the same command" "git merge origin/main && git push origin feature/A" 2
+own "a nested shell" "git push origin feature/A; bash -c 'git push origin HEAD:main'" 2
+own "a push inside the source" 'git push origin "$(git push origin HEAD:main):feature/A"' 2
+own "a target in a variable" 'git push origin feature/A:$T' 2
+own "all branches" "git push --all origin" 2
+own "a mirror" "git push --mirror github feature/A" 2
+own "deleting the branch" "git push origin :feature/A" 2
+own "another branch checked out first" "git checkout main && git push origin HEAD # feature/A" 2
+own "HEAD of another branch" "git push origin HEAD feature/A" 2 "$repoB"
+own "settings on the command line" "git -c push.default=upstream push origin feature/A" 2
+own "gh pr merge next to it" "git push origin feature/A && gh pr merge 5" 2
+git -C "$repoA" config push.default upstream
+own "the server's name comes from settings" "git push origin feature/A" 2
+own "the same with the target written out" "git push origin feature/A:feature/A" 0
+git -C "$repoA" config --unset push.default; git -C "$repoA" config remote.origin.push refs/heads/feature/A:refs/heads/main
+own "the remote maps it to main" "git push origin feature/A" 2
+git -C "$repoA" config --unset remote.origin.push
+for b in develop release/1.2; do
+  jq --arg b "$b" '.branch=$b' "$stA" > "$tmp/state_shared.json"; own "a shared branch ($b)" "git push origin $b" 2 "$repoA" "$tmp/state_shared.json"
+done
+git -C "$repoA" update-ref refs/remotes/origin/feature/A HEAD
+git -C "$repoA" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/feature/A
+own "the remote's default branch" "git push origin feature/A" 2
+git -C "$repoA" symbolic-ref -d refs/remotes/origin/HEAD
+msg="$(printf '{"tool_input":{"command":"git push origin HEAD:$T"},"cwd":"%s"}' "$repoA" | QA_RUN_STATE="$stA" bash "$GATE" 2>&1)"
+assert_eq "a blocked push names the way that passes" "yes" "$(grep -qF '<commit>:refs/heads/feature/A' <<< "$msg" && echo yes)"
 
 # anti-false-positive: 'merge' as a word inside a non-merge command must NOT engage the gate
 assert_eq "git commit -m 'merge main' -> allow (0, not a merge subcommand)" "0" "$(rc_cwd "git commit -m 'merge main'" "$stA" "$repoA")"
@@ -374,12 +418,12 @@ rc_proj() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"},"cwd":"%s"
 printf '{"manifest":"%s","report":"%s","branch":"feature/A"}' "$tmp/manifest.md" "$tmp/nope.md" > "$proj/.claude/qa-runs/task-a.json"
 printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_green.md" > "$proj/.claude/qa-runs/task-b.json"
 assert_eq "two runs: push the green run's branch -> allow (0)" "0" "$(rc_proj "git push origin feature/B" "$repoB")"
-assert_eq "two runs: push the red run's branch -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/A" "$repoA")"
+assert_eq "two runs: land the red run's branch -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/A:main" "$repoA")"
 printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_skipreq.md" > "$proj/.claude/qa-runs/task-b2.json"
-assert_eq "two runs on one branch, one red -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B" "$repoB")"
+assert_eq "two runs on one branch, one red -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B:main" "$repoB")"
 rm "$proj/.claude/qa-runs/task-b2.json"
 printf '{"manifest":"%s","report":"%s","branch":"feature/B"}' "$tmp/manifest.md" "$tmp/report_skipreq.md" > "$proj/.claude/qa-run.json"
-assert_eq "legacy qa-run.json still counts next to qa-runs/ -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B" "$repoB")"
+assert_eq "legacy qa-run.json still counts next to qa-runs/ -> BLOCK (2)" "2" "$(rc_proj "git push origin feature/B:main" "$repoB")"
 rm "$proj/.claude/qa-run.json"
 
 rm -rf "$tmp"
@@ -388,7 +432,7 @@ tmp="$(mktemp -d)"
 printf '{"schemaVersion":1,"status":"planning","branch":"","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
 assert_eq "planning run with no known branch doesn't block others" "0" "$(rc 'git push origin x' "$tmp/plan.json")"
 printf '{"schemaVersion":1,"status":"planning","branch":"feature/q","manifestMd":"%s/none.md"}\n' "$tmp" > "$tmp/plan.json"
-assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q' "$tmp/plan.json")"
+assert_eq "planning run guards its own branch" "2" "$(rc 'git push origin feature/q:develop' "$tmp/plan.json")"
 assert_eq "git merge-base only reads history -> allow" "0" "$(rc 'git merge-base --is-ancestor abc feature/q' "$tmp/plan.json")"
 assert_eq "merge-base followed by a real merge -> BLOCK" "2" "$(rc 'git merge-base a b; git merge feature/q' "$tmp/plan.json")"
 assert_eq "git merge at the end of the command -> BLOCK" "2" "$(rc 'git checkout main && git merge feature/q' "$tmp/plan.json")"
