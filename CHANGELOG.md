@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.2] - 2026-12-29
+
+### Fixed
+- **A round ended at the first red result keeps its verdict and bugs.** When you ask to hand a red change back without the
+  full checklist, the run now writes a short NO-GO report: the bugs are remembered, the cost row has a verdict and the next
+  round can open. A verdict announced without any report is sent back once. The merge gate still treats the round as
+  unfinished. A real round left only a ticket comment, and its four bugs were lost to later runs.
+
 ## [2.91.0] - 2026-12-29
 
 ### Added
