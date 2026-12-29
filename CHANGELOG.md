@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.91.2] - 2026-12-29
+
+### Fixed
+- **A round ended at the first red result keeps its verdict and bugs.** When you ask to hand a red change back without the
+  full checklist, the run now writes a short NO-GO report: the bugs are remembered, the cost row has a verdict and the next
+  round can open. A verdict announced without any report is sent back once. The merge gate still treats the round as
+  unfinished. A real round left only a ticket comment, and its four bugs were lost to later runs.
+
 ## [2.91.1] - 2026-12-29
 
 ### Fixed
@@ -859,6 +867,7 @@ From the findings of eight real runs.
 ### Notes
 - Ideas from `hereisnick7/mr-review-backend` (checklist) and `hereisnick7/qa-payment` (bug catalogue),
   cross-checked against Alembic, Python asyncio and Azure Idempotent Consumer docs and provider docs.
+
 ## [2.55.0] - 2026-11-01
 
 ### Added (test-smell signal in branch-review)
@@ -876,6 +885,7 @@ From the findings of eight real runs.
 ### Notes
 - Smell names follow testsmells.org (Empty/Unknown Test, Sleepy Test, Ignored Test); idea from
   `Rbkmen/qa-orchestrator`'s `repo audit-tests`, re-done in portable bash/awk.
+
 ## [2.54.0] - 2026-11-01
 
 ### Added (branch-review: review lenses, untrusted content, refutable findings)
@@ -900,6 +910,7 @@ From the findings of eight real runs.
   attestation), cross-checked against Microsoft Security's agentic CI/CD guidance, Anthropic's
   `silent-failure-hunter`, and testsmells.org. Their MCP server / session / benchmark layers were not taken —
   our hook + bash gates already cover enforcement.
+
 ## [2.53.0] - 2026-10-22
 
 ### Added (branch-review: history context + independent scoring of suspicions)
@@ -923,6 +934,7 @@ From the findings of eight real runs.
 - Ideas from the official `code-review` plugin (per-issue confidence scoring with a cutoff, prior-PR
   comments on the same files), adapted: one batched scorer instead of one agent per finding (cost), and
   low scores demoted to notes instead of discarded.
+
 ## [2.52.0] - 2026-10-22
 
 ### Added (visual comparison against an approved baseline)
@@ -943,6 +955,7 @@ From the findings of eight real runs.
   Workflow*; RenderLog, *Visual regression testing* ("a baseline is an approved decision, not the first
   run"); Samelogic, *Visual Regression Testing Without Noisy Diffs* (2026) — don't mask state-defining
   values; ecc `browser-qa` (no baseline = INCONCLUSIVE).
+
 ## [2.51.0] - 2026-10-22
 
 ### Fixed (Test-Gap blind spot: migrations and infra changes needed no test)
@@ -968,6 +981,7 @@ From the findings of eight real runs.
   code, docs, CI workflow files, tests, and translation JSON do **not** trigger it (+25 cases in
   `changed-surfaces.test.sh`). Idea from GSD's `verify-work` (cold-start smoke when server/db/migration
   files change), made mechanical here through the Test-Gap surface list.
+
 ## [2.50.0] - 2026-10-22
 
 ### Added (two long-deferred domain packs)
@@ -1008,6 +1022,7 @@ From the findings of eight real runs.
   (a read, never a deployed probe), and **input doubling** (n vs 2n: ~2× linear, ~4× quadratic, growth on
   a fixed page = N+1). Wall-clock only as a last resort, median of ≥5, flagged environment-sensitive.
 - Pack index + triage detection list updated.
+
 ## [2.48.0] - 2026-10-22
 
 ### Added (branch-review: cheap signals first, confirmed vs suspected)
@@ -1038,6 +1053,7 @@ From the findings of eight real runs.
 - Verified with the behavioral eval harness (`evals/02`): on the planted discount bug the review ran the
   function locally, labelled the negative-price defect `confirmed (manual run)` with the observed output,
   kept the unspecified-rounding note `suspected`, and reported `signals: none available` honestly.
+
 ## [2.47.0] - 2026-10-22
 
 ### Added (cross-run bug identity + honest repro provenance)
@@ -1067,6 +1083,7 @@ From the findings of eight real runs.
 ### Notes
 - Reports written before 2.47.0 are not re-gated; `qa-harvest` / `learned-checks scan` read old bug blocks
   unchanged. +9 `verify-report` cases (missing / placeholder / unknown value / derived / script-only / RU).
+
 ## [2.46.0] - 2026-10-22
 
 ### Added (concurrency attacks that actually land)

@@ -81,4 +81,33 @@ sleep 1; printf '**Verdict:** GO\n' > "$b6/report.md"
 eq "queued task: another session stays silent" "" "$(fire s4)"
 has "queued task: its gates are asked for" '"decision": "block"' "$(fire s5)"
 has "queued task: its cost is recorded" 'COST: shop-6' "$(fire s5 true)"
+# --- a round that ended early at a NO-GO: a short report closes it ---
+session s7 SHOP-7; st7="$p/.claude/qa-runs/shop-7.json"
+b7="$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-7 shop-7-r1 feature/g | sed -n 's/^BUNDLE-DIR: //p')"
+set7() { bash "$D/qa-bundle.sh" state set "$st7" "$@" >/dev/null 2>&1; }
+eq "no verdict announced -> silent" "" "$(fire s7)"
+set7 status=verdict
+eq "verdict without a report: another session stays silent" "" "$(fire other)"
+out="$(fire s7)"
+has "verdict without a report -> sent back" '"decision": "block"' "$out"; has "says what is missing" "status=verdict but no report" "$out"
+eq "asked once" "" "$(fire s7)"
+sleep 1; echo '{"verdict":"NO-GO"}' > "$b7/report.json"; printf '**Verdict:** NO-GO\n' > "$b7/report.md"
+set7 early="red diff -> hand it back"
+out="$(fire s7)"; has "early NO-GO without a bug block -> sent back" "has no bug block" "$out"
+python3 -I - "$b7/gates/finish.json" <<'PY'
+import json,sys; json.dump({}, open(sys.argv[1],'w'))
+PY
+printf '**Verdict:** NO-GO\n\n### BUG-01 — [Cart] bonus kept\n- **Severity:** major\n- **Fingerprint:** `Cart · CartBonus::expire · no recount`\n' > "$b7/report.md"
+out="$(fire s7)"
+has "early NO-GO with a bug -> closed without the full gates" '{"systemMessage": "FOUND-BUGS: 1 new' "$out"
+has "its cost carries the verdict" "| shop-7-r1 · R1 | NO-GO |" "$(cat "$tmp/ledger.md")"
+has "its bug is remembered" "shop-7:BUG-01" "$(cat "$p/.claude/docs/found-bugs.md")"
+bash "$D/finalize-gate.sh" --check "$st7" </dev/null >/dev/null 2>&1; eq "the merge gate still sees an unfinished run" "2" "$?"
+has "the next round opens" "shop-7-r2" "$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" next-round "$st7" 2>&1)"
+eq "the new round isn't early" "null" "$(jq -r .early "$st7")"
+session s8 SHOP-8; st8="$p/.claude/qa-runs/shop-8.json"
+b8="$(env -u CLAUDE_PROJECT_DIR bash "$D/qa-bundle.sh" init "$p/.claude/docs" SHOP-8 shop-8-r1 feature/h | sed -n 's/^BUNDLE-DIR: //p')"
+bash "$D/qa-bundle.sh" state set "$st8" early="ready enough" >/dev/null; sleep 1
+echo '{"verdict":"GO"}' > "$b8/report.json"; cp "$b7/report.md" "$b8/report.md"
+has "early never opens the way to a GO" "QA GATES RED" "$(fire s8)"
 echo "---"; echo "passed: $pass, failed: $fail"; [ "$fail" -eq 0 ]

@@ -141,7 +141,7 @@ A third one (`agent-rm.sh`) refuses a QA agent's `rm` whose path is a variable, 
 
 Another hook, **`SubagentStop`** on the `qa-reporter` agent, only keeps the books: it writes the round's cost to your personal ledger (`run-cost.sh hook`) and shows it to you. It never blocks anything.
 
-The last hook, **`Stop`** (`run-finish.sh`), closes the round when the session ends its turn with a report that has a verdict, whoever wrote it (a stub doesn't count): if the gates are red it sends the session back **once per round** with what is missing; otherwise it records the cost. A run you stopped before a verdict gets its cost row too, marked `stopped`. It acts only in a session that runs `test-iteration` for that task, never while agents are working, and only for runs started on 2.78.2 or later.
+The last hook, **`Stop`** (`run-finish.sh`), closes the round when the session ends its turn with a report that has a verdict, whoever wrote it (a stub doesn't count): if the gates are red it sends the session back **once per round** with what is missing; otherwise it records the cost. A run you stopped before a verdict gets its cost row too, marked `stopped`. A round you told to end at the first red result closes with a short NO-GO report; a verdict announced without any report is sent back once. It acts only in a session that runs `test-iteration` for that task, never while agents are working, and only for runs started on 2.78.2 or later.
 
 A **NO-GO** verdict blocks the merge too, even when every gate is green: `git merge` of the branch, `gh pr merge` and a push into another branch. Pushing fixes to the branch and merging the base branch into it stay allowed. To merge a NO-GO anyway, do it yourself in your own terminal or on GitHub.
 
