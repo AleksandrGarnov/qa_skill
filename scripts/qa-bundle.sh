@@ -269,6 +269,9 @@ PY
         # guard. Accepted only when the commit really is in the branch; a new round or another branch clears it.
         # stopped=<the user's words>: the run ends without a verdict for now. run-finish.sh then records its cost; the
         # status stays, so the run resumes where it was. Setting a status or a round again clears it.
+        # early=<why the round ends at NO-GO before the whole checklist ran, the user's words included>: a short report is
+        # enough for the Stop hook (run-finish.sh); the merge gate still sees an unfinished run. Status planning or
+        # running, or a new round, clears it.
         # The first status after `planning` freezes the checklist: a copy for verify-freeze.sh, never overwritten.
         state_file="${3:-}"
         [ -f "$state_file" ] && [ $# -ge 4 ] || { echo "usage: qa-bundle.sh state set <run-state> key=value …" >&2; exit 2; }
@@ -284,7 +287,7 @@ if session and session not in (state.get('sessions') or []) and any(p.split('=')
 for pair in pairs:
     key, eq, value = pair.partition('=')
     top, _, name = key.partition('.')
-    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress', 'stopped') or (top == 'gates' and name)):
+    if not eq or not (key in ('status', 'branch', 'currentRound', 'verdict', 'surfaces', 'knowledge', 'merged', 'standQueue', 'standAddress', 'stopped', 'early') or (top == 'gates' and name)):
         print(f'STATE-FAIL: cannot set {pair!r}', file=sys.stderr); raise SystemExit(2)
     if key == 'currentRound' and value != state.get('currentRound'):
         if any(state.get(k) and os.path.isfile(state[k]) for k in ('freeze', 'reportJson')):
@@ -293,6 +296,14 @@ for pair in pairs:
         state.pop('merged', None)
     if key in ('status', 'currentRound', 'stopped'):
         state.pop('stopped', None); state.pop('stoppedAt', None)
+    if key == 'currentRound' or (key == 'status' and value in ('planning', 'running')):
+        state.pop('early', None)
+    if key == 'status':
+        state.pop('verdictAt', None)
+        if value == 'verdict':
+            state['verdictAt'] = int(time.time())
+    if key == 'early' and not value.strip():
+        state.pop('early', None); continue
     if key == 'stopped':
         if value.strip():
             state['stopped'], state['stoppedAt'] = value.strip(), int(time.time())
@@ -367,6 +378,8 @@ except (OSError, ValueError) as e:
 print(f"RUN: {state.get('runId', '?')} · branch {state.get('branch', '?')} · round {state.get('currentRound', '?')} · status {state.get('status', '?')}")
 if state.get('stopped'):
     print(f"STOPPED BY THE USER: {state['stopped']}")
+if state.get('early'):
+    print(f"ENDED EARLY: {state['early']} — the checklist wasn't run in full")
 for key, label in (('bundleDir', 'BUNDLE-DIR'), ('manifestMd', 'MANIFEST-MD'), ('manifestJson', 'MANIFEST-JSON'),
                    ('reportMd', 'REPORT-MD'), ('reportJson', 'REPORT-JSON'), ('artifactsIndexJson', 'ARTIFACTS-JSON'),
                    ('surfaces', 'SURFACES'), ('knowledge', 'KNOWLEDGE'), ('journal', 'JOURNAL-MD'), ('stand', 'STAND-JSON')):
